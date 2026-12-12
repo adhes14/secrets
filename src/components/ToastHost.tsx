@@ -1,9 +1,11 @@
 import React from 'react';
 import { ClipboardCheck, X } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
 
 export const ToastHost: React.FC = () => {
   const { toasts, dismissToast, clipboardCountdown, clipboardLabel, clearClipboardNow } = useVault();
+  const { t } = useI18n();
 
   return (
     <div className="toast-stack" aria-live="polite">
@@ -12,7 +14,10 @@ export const ToastHost: React.FC = () => {
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <ClipboardCheck size={15} />
             <span>
-              {clipboardLabel ?? 'Secret'} clears in <strong>{clipboardCountdown}s</strong>
+              {t('toast.clipboardCountdown', {
+                label: clipboardLabel ?? t('toast.clipboardDefaultLabel'),
+                seconds: `${clipboardCountdown}s`,
+              })}
             </span>
           </span>
           <button
@@ -21,7 +26,7 @@ export const ToastHost: React.FC = () => {
             id="clear-clipboard-now-btn"
             onClick={() => void clearClipboardNow()}
           >
-            Clear now
+            {t('toast.clearClipboardNow')}
           </button>
         </div>
       )}
@@ -32,7 +37,7 @@ export const ToastHost: React.FC = () => {
           <button
             type="button"
             className="icon-btn"
-            aria-label="Dismiss notification"
+            aria-label={t('toast.dismissNotificationAria')}
             onClick={() => dismissToast(toast.id)}
           >
             <X size={14} />

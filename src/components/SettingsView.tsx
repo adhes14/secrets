@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { Download, KeyRound, ShieldAlert, Trash2, Upload } from 'lucide-react';
 import type { VaultImportPreview } from '../backup/vaultExportImport';
+import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
 import type { ThemePreference } from '../types/vault';
+import { LanguageSelector } from './LanguageSelector';
 import { StrengthMeter } from './StrengthMeter';
 
 export const SettingsView: React.FC = () => {
@@ -18,6 +20,7 @@ export const SettingsView: React.FC = () => {
     resetLocalVault,
     notify,
   } = useVault();
+  const { t, translateError } = useI18n();
 
   // Change master password modal state
   const [showChangePw, setShowChangePw] = useState(false);
@@ -48,16 +51,17 @@ export const SettingsView: React.FC = () => {
   const [resetText, setResetText] = useState('');
 
   const trashedCount = vaultData?.entries.filter((e) => Boolean(e.deletedAt)).length ?? 0;
+  const confirmWord = t('unlock.resetConfirmWord');
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPwError(null);
     if (newPw.length < 10) {
-      setPwError('New master password must be at least 10 characters.');
+      setPwError(t('settings.errorPwMinLength'));
       return;
     }
     if (newPw !== confirmPw) {
-      setPwError('New master passwords do not match.');
+      setPwError(t('settings.errorPwMismatch'));
       return;
     }
     setPwBusy(true);
@@ -68,7 +72,7 @@ export const SettingsView: React.FC = () => {
       setNewPw('');
       setConfirmPw('');
     } catch (err) {
-      setPwError(err instanceof Error ? err.message : 'Failed to change master password.');
+      setPwError(translateError(err, 'settings.errorPwFailed'));
     } finally {
       setPwBusy(false);
     }
@@ -91,9 +95,9 @@ export const SettingsView: React.FC = () => {
       URL.revokeObjectURL(url);
       setShowExportModal(false);
       setExportPw('');
-      notify(`Exported ${filename}`, 'success');
+      notify(t('settings.exportedToast', { filename }), 'success');
     } catch (err) {
-      setExportError(err instanceof Error ? err.message : 'Export failed.');
+      setExportError(translateError(err, 'settings.errorExportFailed'));
     } finally {
       setExportBusy(false);
     }
@@ -112,7 +116,7 @@ export const SettingsView: React.FC = () => {
     e.preventDefault();
     setImportError(null);
     if (!importJson) {
-      setImportError('Select a .vault.json backup file first.');
+      setImportError(t('settings.errorImportSelectFile'));
       return;
     }
     setImportBusy(true);
@@ -120,7 +124,7 @@ export const SettingsView: React.FC = () => {
       const preview = await previewImport(importJson, importPw);
       setImportPreview(preview);
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'Could not decrypt backup file.');
+      setImportError(translateError(err, 'settings.errorImportDecrypt'));
     } finally {
       setImportBusy(false);
     }
@@ -137,7 +141,7 @@ export const SettingsView: React.FC = () => {
       setImportPw('');
       setImportPreview(null);
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'Import failed.');
+      setImportError(translateError(err, 'settings.errorImportApply'));
     } finally {
       setImportBusy(false);
     }
@@ -147,29 +151,33 @@ export const SettingsView: React.FC = () => {
     <div className="detail-container">
       <section className="card" aria-labelledby="settings-page-title">
         <h1 id="settings-page-title" className="detail-title">
-          Settings &amp; Backups
+          {t('settings.title')}
         </h1>
 
-        <div className="field-group">
-          <label className="field-label" htmlFor="theme-select">
-            Appearance Theme
-          </label>
-          <select
-            id="theme-select"
-            className="select"
-            value={appPrefs.theme}
-            onChange={(e) => void updatePreferences({ theme: e.target.value as ThemePreference })}
-          >
-            <option value="system">System Default</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+          <div className="field-group">
+            <label className="field-label" htmlFor="theme-select">
+              {t('settings.themeLabel')}
+            </label>
+            <select
+              id="theme-select"
+              className="select"
+              value={appPrefs.theme}
+              onChange={(e) => void updatePreferences({ theme: e.target.value as ThemePreference })}
+            >
+              <option value="system">{t('settings.themeSystem')}</option>
+              <option value="light">{t('settings.themeLight')}</option>
+              <option value="dark">{t('settings.themeDark')}</option>
+            </select>
+          </div>
+
+          <LanguageSelector id="settings-language-select" />
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
           <div className="field-group">
             <label className="field-label" htmlFor="autolock-select">
-              Auto-Lock Timeout
+              {t('settings.autoLockLabel')}
             </label>
             <select
               id="autolock-select"
@@ -177,16 +185,16 @@ export const SettingsView: React.FC = () => {
               value={appPrefs.autoLockMinutes}
               onChange={(e) => void updatePreferences({ autoLockMinutes: Number(e.target.value) })}
             >
-              <option value={1}>1 minute</option>
-              <option value={5}>5 minutes</option>
-              <option value={15}>15 minutes</option>
-              <option value={30}>30 minutes</option>
+              <option value={1}>{t('settings.minuteSingular')}</option>
+              <option value={5}>{t('settings.minutes', { count: 5 })}</option>
+              <option value={15}>{t('settings.minutes', { count: 15 })}</option>
+              <option value={30}>{t('settings.minutes', { count: 30 })}</option>
             </select>
           </div>
 
           <div className="field-group">
             <label className="field-label" htmlFor="clipboard-clear-select">
-              Clipboard Auto-Clear
+              {t('settings.clipboardClearLabel')}
             </label>
             <select
               id="clipboard-clear-select"
@@ -196,9 +204,9 @@ export const SettingsView: React.FC = () => {
                 void updatePreferences({ clipboardClearSeconds: Number(e.target.value) })
               }
             >
-              <option value={15}>15 seconds</option>
-              <option value={30}>30 seconds</option>
-              <option value={60}>60 seconds</option>
+              <option value={15}>{t('settings.seconds', { count: 15 })}</option>
+              <option value={30}>{t('settings.seconds', { count: 30 })}</option>
+              <option value={60}>{t('settings.seconds', { count: 60 })}</option>
             </select>
           </div>
         </div>
@@ -211,7 +219,7 @@ export const SettingsView: React.FC = () => {
             onClick={() => setShowChangePw(true)}
           >
             <KeyRound size={15} />
-            Change Master Password
+            {t('settings.changePasswordBtn')}
           </button>
         </div>
       </section>
@@ -219,10 +227,10 @@ export const SettingsView: React.FC = () => {
       <section className="card" aria-labelledby="migration-section-title">
         <div>
           <h2 id="migration-section-title" className="modal-title">
-            Export &amp; Import (.vault.json)
+            {t('settings.migrationTitle')}
           </h2>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
-            Create portable AES-256-GCM encrypted backups or migrate from another device offline.
+            {t('settings.migrationSubtitle')}
           </p>
         </div>
 
@@ -238,7 +246,7 @@ export const SettingsView: React.FC = () => {
             }}
           >
             <Download size={15} />
-            Export Encrypted Vault
+            {t('settings.exportBtn')}
           </button>
           <button
             type="button"
@@ -251,7 +259,7 @@ export const SettingsView: React.FC = () => {
             }}
           >
             <Upload size={15} />
-            Import Encrypted Backup
+            {t('settings.importBtn')}
           </button>
         </div>
       </section>
@@ -260,7 +268,7 @@ export const SettingsView: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <ShieldAlert size={18} style={{ color: 'var(--danger)' }} />
           <h2 id="danger-zone-title" className="modal-title">
-            Storage &amp; Danger Zone
+            {t('settings.dangerZoneTitle')}
           </h2>
         </div>
 
@@ -272,7 +280,7 @@ export const SettingsView: React.FC = () => {
             onClick={() => void emptyTrash()}
           >
             <Trash2 size={15} />
-            Empty Trash ({trashedCount})
+            {t('settings.emptyTrashBtn', { count: trashedCount })}
           </button>
           <button
             type="button"
@@ -284,7 +292,7 @@ export const SettingsView: React.FC = () => {
             }}
           >
             <Trash2 size={15} />
-            Reset Local Vault
+            {t('settings.resetVaultBtn')}
           </button>
         </div>
       </section>
@@ -294,7 +302,7 @@ export const SettingsView: React.FC = () => {
           <form className="modal-card" onSubmit={handleChangePassword}>
             <div className="modal-header">
               <h2 id="change-pw-title" className="modal-title">
-                Change Master Password
+                {t('settings.changePwTitle')}
               </h2>
             </div>
             {pwError && (
@@ -304,7 +312,7 @@ export const SettingsView: React.FC = () => {
             )}
             <div className="field-group">
               <label className="field-label" htmlFor="current-master-pw">
-                Current Master Password
+                {t('settings.currentPwLabel')}
               </label>
               <input
                 id="current-master-pw"
@@ -317,7 +325,7 @@ export const SettingsView: React.FC = () => {
             </div>
             <div className="field-group">
               <label className="field-label" htmlFor="new-master-pw">
-                New Master Password
+                {t('settings.newPwLabel')}
               </label>
               <input
                 id="new-master-pw"
@@ -331,7 +339,7 @@ export const SettingsView: React.FC = () => {
             </div>
             <div className="field-group">
               <label className="field-label" htmlFor="confirm-new-master-pw">
-                Confirm New Master Password
+                {t('settings.confirmNewPwLabel')}
               </label>
               <input
                 id="confirm-new-master-pw"
@@ -344,10 +352,10 @@ export const SettingsView: React.FC = () => {
             </div>
             <div className="modal-footer">
               <button type="button" className="btn" onClick={() => setShowChangePw(false)}>
-                Cancel
+                {t('common.cancel')}
               </button>
               <button type="submit" id="confirm-change-pw-btn" className="btn btn-primary" disabled={pwBusy}>
-                {pwBusy ? 'Re-wrapping vault key...' : 'Update Master Password'}
+                {pwBusy ? t('settings.changePwBusy') : t('settings.changePwSubmit')}
               </button>
             </div>
           </form>
@@ -359,12 +367,11 @@ export const SettingsView: React.FC = () => {
           <form className="modal-card" onSubmit={handleExport}>
             <div className="modal-header">
               <h2 id="export-modal-title" className="modal-title">
-                Export Encrypted Vault
+                {t('settings.exportModalTitle')}
               </h2>
             </div>
             <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-              Confirm your master password to export your vault as an encrypted{' '}
-              <code>.vault.json</code> file.
+              {t('settings.exportModalDesc', { ext: '.vault.json' })}
             </p>
             {exportError && (
               <div className="callout callout-danger" role="alert">
@@ -373,7 +380,7 @@ export const SettingsView: React.FC = () => {
             )}
             <div className="field-group">
               <label className="field-label" htmlFor="export-confirm-pw">
-                Master Password
+                {t('settings.exportPasswordLabel')}
               </label>
               <input
                 id="export-confirm-pw"
@@ -387,10 +394,10 @@ export const SettingsView: React.FC = () => {
             </div>
             <div className="modal-footer">
               <button type="button" className="btn" onClick={() => setShowExportModal(false)}>
-                Cancel
+                {t('common.cancel')}
               </button>
               <button type="submit" id="confirm-export-btn" className="btn btn-primary" disabled={exportBusy}>
-                {exportBusy ? 'Verifying...' : 'Download .vault.json'}
+                {exportBusy ? t('settings.exportBusy') : t('settings.exportSubmit')}
               </button>
             </div>
           </form>
@@ -402,7 +409,7 @@ export const SettingsView: React.FC = () => {
           <div className="modal-card">
             <div className="modal-header">
               <h2 id="import-modal-title" className="modal-title">
-                Import Encrypted Backup
+                {t('settings.importModalTitle')}
               </h2>
             </div>
             {importError && (
@@ -415,7 +422,7 @@ export const SettingsView: React.FC = () => {
               <form onSubmit={handlePreviewImport} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div className="field-group">
                   <label className="field-label" htmlFor="import-file-input">
-                    Select .vault.json Backup
+                    {t('settings.importSelectFileLabel')}
                   </label>
                   <input
                     id="import-file-input"
@@ -426,14 +433,14 @@ export const SettingsView: React.FC = () => {
                   />
                   {importFileName && (
                     <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                      File: {importFileName}
+                      {t('settings.importFileName', { name: importFileName })}
                     </span>
                   )}
                 </div>
 
                 <div className="field-group">
                   <label className="field-label" htmlFor="import-password-input">
-                    Backup Master Password
+                    {t('settings.importPasswordLabel')}
                   </label>
                   <input
                     id="import-password-input"
@@ -441,17 +448,17 @@ export const SettingsView: React.FC = () => {
                     className="input mono"
                     value={importPw}
                     onChange={(e) => setImportPw(e.target.value)}
-                    placeholder="Password used when backup was exported"
+                    placeholder={t('settings.importPasswordPlaceholder')}
                     required
                   />
                 </div>
 
                 <div className="modal-footer">
                   <button type="button" className="btn" onClick={() => setShowImportModal(false)}>
-                    Cancel
+                    {t('common.cancel')}
                   </button>
                   <button type="submit" id="preview-import-btn" className="btn btn-primary" disabled={importBusy}>
-                    {importBusy ? 'Decrypting...' : 'Decrypt & Preview'}
+                    {importBusy ? t('settings.importPreviewBusy') : t('settings.importPreviewSubmit')}
                   </button>
                 </div>
               </form>
@@ -459,16 +466,18 @@ export const SettingsView: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div className="callout callout-accent">
                   <span>
-                    Backup unlocked: <strong>{importPreview.loginCount}</strong> logins,{' '}
-                    <strong>{importPreview.noteCount}</strong> notes,{' '}
-                    <strong>{importPreview.folderCount}</strong> folders (
-                    {importPreview.trashedCount} in trash).
+                    {t('settings.importUnlockedSummary', {
+                      logins: importPreview.loginCount,
+                      notes: importPreview.noteCount,
+                      folders: importPreview.folderCount,
+                      trashed: importPreview.trashedCount,
+                    })}
                   </span>
                 </div>
 
                 <div className="field-group">
                   <label className="field-label" htmlFor="import-mode-select">
-                    Import Strategy
+                    {t('settings.importStrategyLabel')}
                   </label>
                   <select
                     id="import-mode-select"
@@ -476,14 +485,14 @@ export const SettingsView: React.FC = () => {
                     value={importMode}
                     onChange={(e) => setImportMode(e.target.value as 'merge' | 'replace')}
                   >
-                    <option value="merge">Merge without duplicates (Recommended)</option>
-                    <option value="replace">Replace current vault items</option>
+                    <option value="merge">{t('settings.importStrategyMerge')}</option>
+                    <option value="replace">{t('settings.importStrategyReplace')}</option>
                   </select>
                 </div>
 
                 <div className="modal-footer">
                   <button type="button" className="btn" onClick={() => setImportPreview(null)}>
-                    Back
+                    {t('common.back')}
                   </button>
                   <button
                     type="button"
@@ -492,7 +501,7 @@ export const SettingsView: React.FC = () => {
                     disabled={importBusy}
                     onClick={() => void handleCommitImport()}
                   >
-                    {importBusy ? 'Importing...' : 'Apply Import'}
+                    {importBusy ? t('settings.importBusy') : t('settings.importApplyBtn')}
                   </button>
                 </div>
               </div>
@@ -506,18 +515,15 @@ export const SettingsView: React.FC = () => {
           <div className="modal-card">
             <div className="modal-header">
               <h2 id="settings-reset-title" className="modal-title">
-                Reset Local Vault
+                {t('unlock.resetModalTitle')}
               </h2>
             </div>
             <div className="callout callout-danger">
-              <span>
-                This permanently wipes the encrypted local database in this browser. Your Google
-                Drive copy (if synced) is untouched.
-              </span>
+              <span>{t('settings.resetModalWarning')}</span>
             </div>
             <div className="field-group">
               <label className="field-label" htmlFor="settings-reset-confirm">
-                Type RESET to confirm
+                {t('unlock.resetConfirmLabel', { word: confirmWord })}
               </label>
               <input
                 id="settings-reset-confirm"
@@ -525,20 +531,20 @@ export const SettingsView: React.FC = () => {
                 className="input mono"
                 value={resetText}
                 onChange={(e) => setResetText(e.target.value)}
-                placeholder="RESET"
+                placeholder={confirmWord}
               />
             </div>
             <div className="modal-footer">
               <button type="button" className="btn" onClick={() => setShowResetModal(false)}>
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
                 className="btn btn-danger"
-                disabled={resetText.trim().toUpperCase() !== 'RESET'}
+                disabled={resetText.trim().toUpperCase() !== confirmWord}
                 onClick={() => void resetLocalVault()}
               >
-                Wipe Local Vault
+                {t('unlock.resetConfirmAction')}
               </button>
             </div>
           </div>

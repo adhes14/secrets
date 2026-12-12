@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Eye, EyeOff, Lock, Trash2, Wifi, WifiOff } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
+import { LanguageSelector } from './LanguageSelector';
 
 export const UnlockView: React.FC = () => {
   const { unlockVault, resetLocalVault, syncMeta, isOnline } = useVault();
+  const { t, translateError } = useI18n();
 
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -13,11 +16,13 @@ export const UnlockView: React.FC = () => {
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetConfirmText, setResetConfirmText] = useState('');
 
+  const confirmWord = t('unlock.resetConfirmWord');
+
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     if (!password) {
-      setError('Enter your master password.');
+      setError(t('unlock.errorEmptyPassword'));
       return;
     }
 
@@ -26,14 +31,14 @@ export const UnlockView: React.FC = () => {
       await unlockVault(password);
       setPassword('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to unlock vault.');
+      setError(translateError(err, 'unlock.errorUnlockFailed'));
     } finally {
       setBusy(false);
     }
   };
 
   const handleReset = async () => {
-    if (resetConfirmText.trim().toUpperCase() !== 'RESET') return;
+    if (resetConfirmText.trim().toUpperCase() !== confirmWord) return;
     await resetLocalVault();
     setShowResetModal(false);
   };
@@ -48,25 +53,22 @@ export const UnlockView: React.FC = () => {
             </div>
             <div>
               <h1 id="unlock-heading" className="brand-title">
-                Secrets
+                {t('app.name')}
               </h1>
-              <p className="brand-subtitle">Vault is locked</p>
+              <p className="brand-subtitle">{t('unlock.subtitle')}</p>
             </div>
           </div>
 
           <span className={`badge ${isOnline ? 'badge-neutral' : 'badge-warning'}`}>
             {isOnline ? <Wifi size={12} /> : <WifiOff size={12} />}
-            {isOnline ? 'Online' : 'Offline'}
+            {isOnline ? t('common.online') : t('common.offline')}
           </span>
         </div>
 
         {syncMeta.pendingChanges && (
           <div className="callout callout-warning">
             <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-            <span>
-              Local changes are queued for Google Drive sync. Unlock to inspect or synchronize when
-              online.
-            </span>
+            <span>{t('unlock.pendingChangesNotice')}</span>
           </div>
         )}
 
@@ -80,7 +82,7 @@ export const UnlockView: React.FC = () => {
         <form onSubmit={handleUnlock} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="field-group">
             <label className="field-label" htmlFor="unlock-master-password">
-              Master Password
+              {t('unlock.masterPasswordLabel')}
             </label>
             <div className="input-with-action">
               <input
@@ -89,7 +91,7 @@ export const UnlockView: React.FC = () => {
                 className="input mono"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your master password"
+                placeholder={t('unlock.masterPasswordPlaceholder')}
                 autoComplete="current-password"
                 autoFocus
                 required
@@ -97,7 +99,11 @@ export const UnlockView: React.FC = () => {
               <button
                 type="button"
                 className="input-trailing-btn"
-                aria-label={showPassword ? 'Hide master password' : 'Show master password'}
+                aria-label={
+                  showPassword
+                    ? t('onboarding.hideMasterPassword')
+                    : t('onboarding.showMasterPassword')
+                }
                 onClick={() => setShowPassword((v) => !v)}
               >
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -106,22 +112,25 @@ export const UnlockView: React.FC = () => {
           </div>
 
           <button type="submit" id="unlock-vault-btn" className="btn btn-primary" disabled={busy}>
-            {busy ? 'Unlocking vault...' : 'Unlock Vault'}
+            {busy ? t('unlock.busy') : t('unlock.submit')}
           </button>
         </form>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Encrypted locally with Argon2id + AES-256-GCM
+            {t('unlock.cryptoFooter')}
           </span>
-          <button
-            type="button"
-            id="open-reset-vault-btn"
-            className="btn btn-ghost btn-sm"
-            onClick={() => setShowResetModal(true)}
-          >
-            Reset vault
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <LanguageSelector compact id="unlock-language-select" />
+            <button
+              type="button"
+              id="open-reset-vault-btn"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setShowResetModal(true)}
+            >
+              {t('unlock.resetButton')}
+            </button>
+          </div>
         </div>
       </section>
 
@@ -130,20 +139,16 @@ export const UnlockView: React.FC = () => {
           <div className="modal-card">
             <div className="modal-header">
               <h2 id="reset-dialog-title" className="modal-title">
-                Reset Local Vault
+                {t('unlock.resetModalTitle')}
               </h2>
             </div>
             <div className="callout callout-danger">
               <Trash2 size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>
-                This permanently deletes the encrypted vault stored on this browser. Any unsynced
-                local changes will be lost unless you have a Google Drive copy or{' '}
-                <code>.vault.json</code> backup.
-              </span>
+              <span>{t('unlock.resetModalWarning', { ext: '.vault.json' })}</span>
             </div>
             <div className="field-group">
               <label className="field-label" htmlFor="confirm-reset-input">
-                Type RESET to confirm
+                {t('unlock.resetConfirmLabel', { word: confirmWord })}
               </label>
               <input
                 id="confirm-reset-input"
@@ -151,7 +156,7 @@ export const UnlockView: React.FC = () => {
                 className="input mono"
                 value={resetConfirmText}
                 onChange={(e) => setResetConfirmText(e.target.value)}
-                placeholder="RESET"
+                placeholder={confirmWord}
               />
             </div>
             <div className="modal-footer">
@@ -163,16 +168,16 @@ export const UnlockView: React.FC = () => {
                   setResetConfirmText('');
                 }}
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
                 id="confirm-reset-vault-btn"
                 className="btn btn-danger"
-                disabled={resetConfirmText.trim().toUpperCase() !== 'RESET'}
+                disabled={resetConfirmText.trim().toUpperCase() !== confirmWord}
                 onClick={() => void handleReset()}
               >
-                Wipe Local Vault
+                {t('unlock.resetConfirmAction')}
               </button>
             </div>
           </div>

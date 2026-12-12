@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Eye, EyeOff, Plus, Sparkles, X } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
 import type { VaultEntry } from '../types/vault';
 import { GeneratorView } from './GeneratorView';
@@ -19,6 +20,7 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
   onCancel,
 }) => {
   const { vaultData, createEntry, updateEntry } = useVault();
+  const { t, translateError } = useI18n();
 
   const [type, setType] = useState<'login' | 'note'>(existingEntry?.type ?? 'login');
   const [title, setTitle] = useState(existingEntry?.title ?? '');
@@ -54,13 +56,13 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
     e.preventDefault();
     setError(null);
     if (!title.trim()) {
-      setError('Title is required.');
+      setError(t('editor.errorTitleRequired'));
       return;
     }
 
     const parsedTags = tagsText
       .split(',')
-      .map((t) => t.trim())
+      .map((tag) => tag.trim())
       .filter(Boolean);
 
     setSaving(true);
@@ -115,7 +117,7 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
         onDone(existingEntry.id);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save entry.');
+      setError(translateError(err, 'editor.errorSaveFailed'));
     } finally {
       setSaving(false);
     }
@@ -126,15 +128,17 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
       <form className="card" onSubmit={handleSubmit}>
         <div className="detail-header">
           <h1 className="detail-title" style={{ margin: 0 }}>
-            {existingEntry ? `Edit "${existingEntry.title}"` : 'New Vault Item'}
+            {existingEntry
+              ? t('editor.editTitle', { title: existingEntry.title })
+              : t('editor.newTitle')}
           </h1>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>
-            Cancel
+            {t('common.cancel')}
           </button>
         </div>
 
         {!existingEntry && (
-          <div className="tab-strip" role="tablist" aria-label="Item type">
+          <div className="tab-strip" role="tablist" aria-label={t('editor.typeAria')}>
             <button
               type="button"
               role="tab"
@@ -143,7 +147,7 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
               className={`tab-btn ${type === 'login' ? 'active' : ''}`}
               onClick={() => setType('login')}
             >
-              Login Credential
+              {t('editor.typeLogin')}
             </button>
             <button
               type="button"
@@ -153,7 +157,7 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
               className={`tab-btn ${type === 'note' ? 'active' : ''}`}
               onClick={() => setType('note')}
             >
-              Secure Note
+              {t('editor.typeNote')}
             </button>
           </div>
         )}
@@ -166,7 +170,7 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
 
         <div className="field-group">
           <label className="field-label" htmlFor="entry-title-input">
-            Title
+            {t('editor.titleLabel')}
           </label>
           <input
             id="entry-title-input"
@@ -174,7 +178,11 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
             className="input"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={type === 'login' ? 'e.g. GitHub, Gmail, Bank' : 'e.g. Recovery Codes'}
+            placeholder={
+              type === 'login'
+                ? t('editor.titlePlaceholderLogin')
+                : t('editor.titlePlaceholderNote')
+            }
             required
           />
         </div>
@@ -183,7 +191,7 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
           <>
             <div className="field-group">
               <label className="field-label" htmlFor="entry-username-input">
-                Username or Email
+                {t('editor.usernameLabel')}
               </label>
               <input
                 id="entry-username-input"
@@ -191,14 +199,14 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
                 className="input mono"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="name@example.com"
+                placeholder={t('editor.usernamePlaceholder')}
               />
             </div>
 
             <div className="field-group">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <label className="field-label" htmlFor="entry-password-input">
-                  Password
+                  {t('editor.passwordLabel')}
                 </label>
                 <button
                   type="button"
@@ -207,7 +215,7 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
                   onClick={() => setShowInlineGenerator((v) => !v)}
                 >
                   <Sparkles size={13} />
-                  {showInlineGenerator ? 'Hide Generator' : 'Generate Strong Password'}
+                  {showInlineGenerator ? t('editor.hideGenerator') : t('editor.showGenerator')}
                 </button>
               </div>
               <div className="input-with-action">
@@ -217,12 +225,12 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
                   className="input mono"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter or generate password"
+                  placeholder={t('editor.passwordPlaceholder')}
                 />
                 <button
                   type="button"
                   className="input-trailing-btn"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? t('common.hidePassword') : t('common.showPassword')}
                   onClick={() => setShowPassword((v) => !v)}
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -244,14 +252,14 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
 
             <div className="field-group">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="field-label">Website URLs</span>
+                <span className="field-label">{t('editor.urlsLabel')}</span>
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={() => setUrls((prev) => [...prev, ''])}
                 >
                   <Plus size={13} />
-                  Add URL
+                  {t('editor.addUrl')}
                 </button>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -270,7 +278,7 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
                       <button
                         type="button"
                         className="icon-btn"
-                        aria-label="Remove URL"
+                        aria-label={t('editor.removeUrlAria')}
                         onClick={() => setUrls((prev) => prev.filter((_, i) => i !== idx))}
                       >
                         <X size={15} />
@@ -283,21 +291,21 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
 
             <div className="field-group">
               <label className="field-label" htmlFor="entry-notes-input">
-                Notes
+                {t('editor.notesLabel')}
               </label>
               <textarea
                 id="entry-notes-input"
                 className="textarea"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Security questions, account details, or extra notes..."
+                placeholder={t('editor.notesPlaceholder')}
               />
             </div>
           </>
         ) : (
           <div className="field-group">
             <label className="field-label" htmlFor="entry-note-content-input">
-              Secure Note Content
+              {t('editor.noteContentLabel')}
             </label>
             <textarea
               id="entry-note-content-input"
@@ -305,7 +313,7 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
               style={{ minHeight: 180 }}
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder="Write encrypted recovery codes, keys, or private notes..."
+              placeholder={t('editor.noteContentPlaceholder')}
             />
           </div>
         )}
@@ -313,7 +321,7 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
           <div className="field-group">
             <label className="field-label" htmlFor="entry-folder-select">
-              Folder
+              {t('editor.folderLabel')}
             </label>
             <select
               id="entry-folder-select"
@@ -321,7 +329,7 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
               value={folderId}
               onChange={(e) => setFolderId(e.target.value)}
             >
-              <option value="">No Folder</option>
+              <option value="">{t('editor.noFolder')}</option>
               {folders.map((folder) => (
                 <option key={folder.id} value={folder.id}>
                   {folder.name}
@@ -332,7 +340,7 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
 
           <div className="field-group">
             <label className="field-label" htmlFor="entry-tags-input">
-              Tags (comma separated)
+              {t('editor.tagsLabel')}
             </label>
             <input
               id="entry-tags-input"
@@ -340,7 +348,7 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
               className="input"
               value={tagsText}
               onChange={(e) => setTagsText(e.target.value)}
-              placeholder="work, finance, 2fa"
+              placeholder={t('editor.tagsPlaceholder')}
             />
           </div>
         </div>
@@ -351,15 +359,19 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
             checked={favorite}
             onChange={(e) => setFavorite(e.target.checked)}
           />
-          <span>Pin to Favorites</span>
+          <span>{t('editor.pinFavorite')}</span>
         </label>
 
         <div className="modal-footer">
           <button type="button" className="btn" onClick={onCancel}>
-            Cancel
+            {t('common.cancel')}
           </button>
           <button type="submit" id="save-entry-btn" className="btn btn-primary" disabled={saving}>
-            {saving ? 'Encrypting...' : existingEntry ? 'Save Changes' : 'Save Item'}
+            {saving
+              ? t('editor.saving')
+              : existingEntry
+                ? t('editor.saveChanges')
+                : t('editor.saveItem')}
           </button>
         </div>
       </form>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, FileText, KeyRound, Plus, Search, Star, Trash2 } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import type { VaultEntry } from '../types/vault';
 
 export type SortMode = 'updated' | 'title' | 'favorites';
@@ -33,6 +34,8 @@ export const EntryList: React.FC<EntryListProps> = ({
   onEmptyTrash,
   mobileHidden = false,
 }) => {
+  const { t } = useI18n();
+
   return (
     <section className={`list-pane ${mobileHidden ? 'mobile-hidden' : ''}`} aria-label={title}>
       <div className="list-header">
@@ -48,7 +51,7 @@ export const EntryList: React.FC<EntryListProps> = ({
               onClick={onEmptyTrash}
             >
               <Trash2 size={13} />
-              Empty Trash
+              {t('list.emptyTrash')}
             </button>
           ) : (
             <button
@@ -58,7 +61,7 @@ export const EntryList: React.FC<EntryListProps> = ({
               onClick={onNewEntry}
             >
               <Plus size={14} />
-              New Item
+              {t('list.newItem')}
             </button>
           )}
         </div>
@@ -72,8 +75,8 @@ export const EntryList: React.FC<EntryListProps> = ({
               className="input"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search logins, URLs, tags..."
-              aria-label="Search vault items"
+              placeholder={t('list.searchPlaceholder')}
+              aria-label={t('list.searchAria')}
             />
           </div>
           <select
@@ -82,33 +85,31 @@ export const EntryList: React.FC<EntryListProps> = ({
             style={{ width: 'auto', minWidth: 118 }}
             value={sortMode}
             onChange={(e) => onSortChange(e.target.value as SortMode)}
-            aria-label="Sort vault items"
+            aria-label={t('list.sortAria')}
           >
-            <option value="updated">Recent</option>
-            <option value="title">Title A-Z</option>
-            <option value="favorites">Favorites</option>
+            <option value="updated">{t('list.sortRecent')}</option>
+            <option value="title">{t('list.sortTitle')}</option>
+            <option value="favorites">{t('list.sortFavorites')}</option>
           </select>
         </div>
       </div>
 
-      <div className="list-scroll" role="listbox" aria-label="Vault entries">
+      <div className="list-scroll" role="listbox" aria-label={t('list.entriesAria')}>
         {entries.length === 0 ? (
           <div className="empty-state">
             <div className="empty-state-icon">
               <KeyRound size={22} />
             </div>
             <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-              {searchQuery ? 'No matching items' : 'Nothing here yet'}
+              {searchQuery ? t('list.emptySearchTitle') : t('list.emptyVaultTitle')}
             </div>
             <div style={{ fontSize: 12.5 }}>
-              {searchQuery
-                ? 'Try clearing your search query or switching folders.'
-                : 'Create a login or secure note to store it encrypted on this device.'}
+              {searchQuery ? t('list.emptySearchBody') : t('list.emptyVaultBody')}
             </div>
             {!searchQuery && !isTrashFilter && (
               <button type="button" className="btn btn-sm btn-primary" onClick={onNewEntry}>
                 <Plus size={14} />
-                Create First Item
+                {t('list.createFirstItem')}
               </button>
             )}
           </div>
@@ -117,8 +118,8 @@ export const EntryList: React.FC<EntryListProps> = ({
             const isSelected = entry.id === selectedId;
             const subtitle =
               entry.type === 'login'
-                ? entry.username || entry.urls[0] || 'Login'
-                : 'Secure Note';
+                ? entry.username || entry.urls[0] || t('list.typeLogin')
+                : t('list.typeNote');
 
             return (
               <button
@@ -145,7 +146,7 @@ export const EntryList: React.FC<EntryListProps> = ({
                     <AlertTriangle
                       size={14}
                       style={{ color: 'var(--warning)' }}
-                      aria-label="Sync conflict"
+                      aria-label={t('list.conflictAria')}
                     />
                   )}
                   {entry.favorite && (
@@ -153,7 +154,7 @@ export const EntryList: React.FC<EntryListProps> = ({
                       size={14}
                       style={{ color: 'var(--warning)' }}
                       fill="currentColor"
-                      aria-label="Favorite"
+                      aria-label={t('list.favoriteAria')}
                     />
                   )}
                 </div>

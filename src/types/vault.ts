@@ -102,9 +102,12 @@ export interface VaultData {
 }
 
 export type ThemePreference = 'system' | 'light' | 'dark';
+export type LanguagePreference = 'system' | 'en' | 'es' | 'it';
+export type ResolvedLanguage = 'en' | 'es' | 'it';
 
 export interface AppPreferences {
   theme: ThemePreference;
+  language: LanguagePreference;
   autoLockMinutes: number;
   clipboardClearSeconds: number;
   googleClientId: string;
@@ -126,6 +129,7 @@ export const DEFAULT_GENERATOR_SETTINGS: GeneratorDefaults = {
 
 export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   theme: 'system',
+  language: 'system',
   autoLockMinutes: 5,
   clipboardClearSeconds: 30,
   googleClientId: '',

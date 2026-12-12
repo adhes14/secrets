@@ -10,8 +10,20 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
 import type { DriveFileMeta } from '../types/sync';
+
+function renderRich(template: string, nodes: Record<string, React.ReactNode>): React.ReactNode {
+  const parts = template.split(/(\{[a-zA-Z0-9_]+\})/g);
+  return parts.map((part, idx) => {
+    const match = /^\{([a-zA-Z0-9_]+)\}$/.exec(part);
+    if (match && match[1] in nodes) {
+      return <React.Fragment key={idx}>{nodes[match[1]]}</React.Fragment>;
+    }
+    return part;
+  });
+}
 
 export const SyncView: React.FC = () => {
   const {
@@ -33,6 +45,7 @@ export const SyncView: React.FC = () => {
     restoreDriveDailyBackup,
     notify,
   } = useVault();
+  const { t, formatDateTime, formatTime, translateError } = useI18n();
 
   const [clientIdDraft, setClientIdDraft] = useState(appPrefs.googleClientId || effectiveClientId);
   const [showGuide, setShowGuide] = useState(false);
@@ -48,7 +61,7 @@ export const SyncView: React.FC = () => {
   const handleSaveClientId = async (e: React.FormEvent) => {
     e.preventDefault();
     await updatePreferences({ googleClientId: clientIdDraft.trim() });
-    notify('Google OAuth Client ID saved.', 'success');
+    notify(t('sync.clientIdSaved'), 'success');
   };
 
   const handleFetchBackups = async () => {
@@ -57,7 +70,7 @@ export const SyncView: React.FC = () => {
       const list = await listDriveDailyBackups();
       setBackups(list);
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to list daily backups.', 'error');
+      notify(translateError(err, 'sync.listBackupsFailed'), 'error');
     } finally {
       setLoadingBackups(false);
     }
@@ -72,7 +85,7 @@ export const SyncView: React.FC = () => {
       setRestoringBackup(null);
       setBackupPassword('');
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to restore backup.', 'error');
+      notify(translateError(err, 'sync.restoreBackupFailed'), 'error');
     } finally {
       setLoadingBackups(false);
     }
@@ -80,7 +93,7 @@ export const SyncView: React.FC = () => {
 
   const handleMismatchAction = async (action: 'adopt' | 'merge') => {
     if (!mismatchPassword) {
-      notify('Enter the master password for the Google Drive vault.', 'warning');
+      notify(t('sync.mismatchMissingPassword'), 'warning');
       return;
     }
     setMismatchBusy(true);
@@ -89,7 +102,7 @@ export const SyncView: React.FC = () => {
       else await resolveVaultMismatchMerge(mismatchPassword);
       setMismatchPassword('');
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Could not unlock remote Drive vault.', 'error');
+      notify(translateError(err, 'sync.mismatchError'), 'error');
     } finally {
       setMismatchBusy(false);
     }
@@ -101,15 +114,17 @@ export const SyncView: React.FC = () => {
         <div className="detail-header">
           <div>
             <h1 id="sync-page-title" className="detail-title">
-              Google Drive Sync
+              {t('sync.title')}
             </h1>
             <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)', fontSize: 13 }}>
-              End-to-end encrypted sync in your private Google Drive <code>appDataFolder</code>.
+              {renderRich(t('sync.subtitle'), {
+                folder: <code>appDataFolder</code>,
+              })}
             </p>
           </div>
           <span className={`badge ${isOnline ? 'badge-success' : 'badge-warning'}`}>
             {isOnline ? <Wifi size={12} /> : <WifiOff size={12} />}
-            {isOnline ? 'Online' : 'Offline'}
+            {isOnline ? t('common.online') : t('common.offline')}
           </span>
         </div>
 
@@ -121,39 +136,43 @@ export const SyncView: React.FC = () => {
           }}
         >
           <div className="secret-field">
-            <span className="secret-field-label">Drive Status</span>
-            <strong>{syncMeta.driveConnected ? 'Connected' : 'Not Connected'}</strong>
+            <span className="secret-field-label">{t('sync.driveStatusLabel')}</span>
+            <strong>{syncMeta.driveConnected ? t('sync.connected') : t('sync.notConnected')}</strong>
           </div>
           <div className="secret-field">
-            <span className="secret-field-label">Offline Queue</span>
+            <span className="secret-field-label">{t('sync.offlineQueueLabel')}</span>
             <strong>
               {syncMeta.pendingChanges
-                ? `Pending (${syncMeta.queuedAt ? new Date(syncMeta.queuedAt).toLocaleTimeString() : 'queued'})`
-                : 'Up to date'}
+                ? t('sync.pendingWithTime', {
+                    time: syncMeta.queuedAt
+                      ? formatTime(syncMeta.queuedAt)
+                      : t('sync.queuedFallback'),
+                  })
+                : t('sync.upToDate')}
             </strong>
           </div>
           <div className="secret-field">
-            <span className="secret-field-label">Last Synced</span>
+            <span className="secret-field-label">{t('sync.lastSyncedLabel')}</span>
             <strong>
-              {syncMeta.lastSyncedAt ? new Date(syncMeta.lastSyncedAt).toLocaleString() : 'Never'}
+              {syncMeta.lastSyncedAt ? formatDateTime(syncMeta.lastSyncedAt) : t('common.never')}
             </strong>
           </div>
           <div className="secret-field">
-            <span className="secret-field-label">Last Daily Backup</span>
-            <strong>{syncMeta.lastDailyBackupDate ?? 'None yet'}</strong>
+            <span className="secret-field-label">{t('sync.lastDailyBackupLabel')}</span>
+            <strong>{syncMeta.lastDailyBackupDate ?? t('sync.noneYet')}</strong>
           </div>
         </div>
 
         {syncMeta.lastError && (
           <div className="callout callout-danger">
             <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-            <span>{syncMeta.lastError}</span>
+            <span>{translateError(new Error(syncMeta.lastError), 'sidebar.syncStatus.error')}</span>
           </div>
         )}
 
         <form onSubmit={handleSaveClientId} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <label className="field-label" htmlFor="sync-google-client-id">
-            Google OAuth 2.0 Web Client ID
+            {t('sync.clientIdLabel')}
           </label>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <input
@@ -166,7 +185,7 @@ export const SyncView: React.FC = () => {
               placeholder="1234567890-abc.apps.googleusercontent.com"
             />
             <button type="submit" id="save-client-id-btn" className="btn">
-              Save Client ID
+              {t('sync.saveClientId')}
             </button>
           </div>
         </form>
@@ -181,7 +200,7 @@ export const SyncView: React.FC = () => {
               onClick={() => void connectGoogleDrive(true)}
             >
               <Cloud size={15} />
-              {syncMeta.driveConnected ? 'Reconnect Google Drive' : 'Connect Google Drive'}
+              {syncMeta.driveConnected ? t('sync.reconnectDrive') : t('sync.connectDrive')}
             </button>
           ) : (
             <button
@@ -192,7 +211,7 @@ export const SyncView: React.FC = () => {
               onClick={() => void syncNow()}
             >
               <RefreshCw size={15} />
-              {syncStatus === 'syncing' ? 'Syncing...' : 'Sync Now'}
+              {syncStatus === 'syncing' ? t('sync.syncing') : t('sync.syncNow')}
             </button>
           )}
 
@@ -204,7 +223,7 @@ export const SyncView: React.FC = () => {
               onClick={() => void disconnectGoogleDrive()}
             >
               <CloudOff size={15} />
-              Disconnect Drive
+              {t('sync.disconnectDrive')}
             </button>
           )}
         </div>
@@ -215,17 +234,17 @@ export const SyncView: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <AlertTriangle size={20} style={{ color: 'var(--warning)' }} />
             <h2 id="mismatch-title" className="modal-title">
-              Different Vault Found in Google Drive
+              {t('sync.mismatchTitle')}
             </h2>
           </div>
           <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-            Your Google Drive already stores another encrypted vault (ID:{' '}
-            <code>{vaultMismatch.remoteEnvelope.vaultId}</code>). Enter its master password to either
-            merge both vaults or replace your local vault with the Drive copy.
+            {renderRich(t('sync.mismatchBody'), {
+              id: <code>{vaultMismatch.remoteEnvelope.vaultId}</code>,
+            })}
           </p>
           <div className="field-group">
             <label className="field-label" htmlFor="mismatch-remote-password">
-              Remote Drive Vault Master Password
+              {t('sync.mismatchPasswordLabel')}
             </label>
             <input
               id="mismatch-remote-password"
@@ -233,7 +252,7 @@ export const SyncView: React.FC = () => {
               className="input mono"
               value={mismatchPassword}
               onChange={(e) => setMismatchPassword(e.target.value)}
-              placeholder="Enter remote vault password"
+              placeholder={t('sync.mismatchPasswordPlaceholder')}
             />
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -243,7 +262,7 @@ export const SyncView: React.FC = () => {
               disabled={mismatchBusy}
               onClick={() => void handleMismatchAction('merge')}
             >
-              Decrypt & Merge Both Vaults
+              {t('sync.mismatchMergeBtn')}
             </button>
             <button
               type="button"
@@ -251,10 +270,10 @@ export const SyncView: React.FC = () => {
               disabled={mismatchBusy}
               onClick={() => void handleMismatchAction('adopt')}
             >
-              Adopt Drive Vault (Replace Local)
+              {t('sync.mismatchAdoptBtn')}
             </button>
             <button type="button" className="btn btn-ghost" onClick={dismissVaultMismatch}>
-              Cancel
+              {t('common.cancel')}
             </button>
           </div>
         </section>
@@ -264,10 +283,10 @@ export const SyncView: React.FC = () => {
         <div className="detail-header">
           <div>
             <h2 id="daily-backups-title" className="modal-title">
-              Rolling 7-Day Encrypted Snapshots
+              {t('sync.snapshotsTitle')}
             </h2>
             <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
-              Automatic daily snapshots stored encrypted in Drive alongside your main vault.
+              {t('sync.snapshotsSubtitle')}
             </p>
           </div>
           <button
@@ -278,14 +297,13 @@ export const SyncView: React.FC = () => {
             onClick={() => void handleFetchBackups()}
           >
             <History size={14} />
-            {loadingBackups ? 'Loading...' : 'Load Snapshots'}
+            {loadingBackups ? t('common.loading') : t('sync.loadSnapshots')}
           </button>
         </div>
 
         {backups && backups.length === 0 && (
           <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-            No daily snapshots found yet. Your first snapshot will be saved automatically on your
-            next sync.
+            {t('sync.noSnapshots')}
           </div>
         )}
 
@@ -298,7 +316,7 @@ export const SyncView: React.FC = () => {
                     {b.name}
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-                    Modified {new Date(b.modifiedTime).toLocaleString()}
+                    {t('sync.snapshotModified', { date: formatDateTime(b.modifiedTime) })}
                   </div>
                 </div>
                 <button
@@ -306,7 +324,7 @@ export const SyncView: React.FC = () => {
                   className="btn btn-sm"
                   onClick={() => setRestoringBackup(b)}
                 >
-                  Restore
+                  {t('common.restore')}
                 </button>
               </div>
             ))}
@@ -322,30 +340,38 @@ export const SyncView: React.FC = () => {
           style={{ justifyContent: 'space-between' }}
           onClick={() => setShowGuide((v) => !v)}
         >
-          <span>How to set up a free Google Cloud OAuth Client ID</span>
+          <span>{t('sync.oauthGuideToggle')}</span>
           {showGuide ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
         </button>
 
         {showGuide && (
           <ol style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, color: 'var(--text-secondary)' }}>
+            <li>{t('sync.oauthGuideStep1')}</li>
             <li>
-              Open Google Cloud Console and create a new project (free tier, no billing required).
+              {renderRich(t('sync.oauthGuideStep2'), {
+                api: <strong>{t('sync.oauthGuideStep2Api')}</strong>,
+                path: <em>{t('sync.oauthGuideStep2Path')}</em>,
+              })}
             </li>
             <li>
-              Enable the <strong>Google Drive API</strong> under <em>APIs &amp; Services &rarr; Library</em>.
+              {renderRich(t('sync.oauthGuideStep3'), {
+                screen: <strong>{t('sync.oauthGuideStep3Screen')}</strong>,
+                scope: <code>https://www.googleapis.com/auth/drive.appdata</code>,
+              })}
             </li>
             <li>
-              Configure the <strong>OAuth consent screen</strong> (External), add the scope{' '}
-              <code>https://www.googleapis.com/auth/drive.appdata</code>, and add your Google account
-              under Test Users.
+              {renderRich(t('sync.oauthGuideStep4'), {
+                creds: <em>{t('sync.oauthGuideStep4Creds')}</em>,
+                type: <strong>{t('sync.oauthGuideStep4Type')}</strong>,
+                origin: <code>http://localhost:5173</code>,
+                origins: <strong>{t('sync.oauthGuideStep4Origins')}</strong>,
+              })}
             </li>
             <li>
-              Go to <em>Credentials &rarr; Create Credentials &rarr; OAuth client ID</em>, pick{' '}
-              <strong>Web application</strong>, and add your app origin (for example{' '}
-              <code>http://localhost:5173</code> or your static hosting domain) to{' '}
-              <strong>Authorized JavaScript origins</strong>.
+              {renderRich(t('sync.oauthGuideStep5'), {
+                action: <strong>{t('sync.connectDrive')}</strong>,
+              })}
             </li>
-            <li>Paste the generated Client ID above and click <strong>Connect Google Drive</strong>.</li>
           </ol>
         )}
       </section>
@@ -354,11 +380,13 @@ export const SyncView: React.FC = () => {
         <div className="modal-backdrop" role="dialog" aria-modal="true">
           <form className="modal-card" onSubmit={handleRestoreBackup}>
             <div className="modal-header">
-              <h2 className="modal-title">Restore {restoringBackup.name}</h2>
+              <h2 className="modal-title">
+                {t('sync.restoreSnapshotTitle', { name: restoringBackup.name })}
+              </h2>
             </div>
             <div className="field-group">
               <label className="field-label" htmlFor="daily-backup-password">
-                Snapshot Master Password
+                {t('sync.snapshotPasswordLabel')}
               </label>
               <input
                 id="daily-backup-password"
@@ -371,7 +399,7 @@ export const SyncView: React.FC = () => {
             </div>
             <div className="field-group">
               <label className="field-label" htmlFor="daily-backup-mode">
-                Restore Mode
+                {t('sync.snapshotModeLabel')}
               </label>
               <select
                 id="daily-backup-mode"
@@ -379,8 +407,8 @@ export const SyncView: React.FC = () => {
                 value={restoreMode}
                 onChange={(e) => setRestoreMode(e.target.value as 'merge' | 'replace')}
               >
-                <option value="merge">Merge into current vault (recommended)</option>
-                <option value="replace">Replace current vault</option>
+                <option value="merge">{t('sync.snapshotModeMerge')}</option>
+                <option value="replace">{t('sync.snapshotModeReplace')}</option>
               </select>
             </div>
             <div className="modal-footer">
@@ -392,10 +420,10 @@ export const SyncView: React.FC = () => {
                   setBackupPassword('');
                 }}
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button type="submit" className="btn btn-primary" disabled={loadingBackups}>
-                Restore Snapshot
+                {t('sync.restoreSnapshotBtn')}
               </button>
             </div>
           </form>

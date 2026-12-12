@@ -6,6 +6,7 @@ import {
   generatePassphrase,
   generateRandomPassword,
 } from '../generator/passwordGenerator';
+import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
 import { DEFAULT_GENERATOR_SETTINGS } from '../types/vault';
 import { StrengthMeter } from './StrengthMeter';
@@ -17,6 +18,7 @@ interface GeneratorViewProps {
 
 export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, onUsePassword }) => {
   const { vaultData, copySecret } = useVault();
+  const { t } = useI18n();
   const initial = vaultData?.settings.generator ?? DEFAULT_GENERATOR_SETTINGS;
 
   const [mode, setMode] = useState<'random' | 'passphrase'>(initial.mode);
@@ -111,15 +113,15 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
         {!compact && (
           <div>
             <h1 id="generator-page-title" className="detail-title">
-              Password Generator
+              {t('generator.title')}
             </h1>
             <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)', fontSize: 13 }}>
-              Generated locally with Web Crypto CSPRNG and rejection sampling.
+              {t('generator.subtitle')}
             </p>
           </div>
         )}
 
-        <div className="tab-strip" role="tablist" aria-label="Generator mode">
+        <div className="tab-strip" role="tablist" aria-label={t('generator.modeAria')}>
           <button
             type="button"
             role="tab"
@@ -128,7 +130,7 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
             className={`tab-btn ${mode === 'random' ? 'active' : ''}`}
             onClick={() => setMode('random')}
           >
-            Random Password
+            {t('generator.modeRandom')}
           </button>
           <button
             type="button"
@@ -138,7 +140,7 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
             className={`tab-btn ${mode === 'passphrase' ? 'active' : ''}`}
             onClick={() => setMode('passphrase')}
           >
-            Passphrase
+            {t('generator.modePassphrase')}
           </button>
         </div>
 
@@ -149,8 +151,8 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
               type="button"
               className="icon-btn"
               id={compact ? 'inline-gen-refresh-btn' : 'gen-refresh-btn'}
-              title="Regenerate"
-              aria-label="Regenerate password"
+              title={t('generator.regenerateTitle')}
+              aria-label={t('generator.regenerateAria')}
               onClick={regenerate}
             >
               <RefreshCw size={16} />
@@ -159,9 +161,9 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
               type="button"
               className="icon-btn"
               id={compact ? 'inline-gen-copy-btn' : 'gen-copy-btn'}
-              title="Copy password"
-              aria-label="Copy generated password"
-              onClick={() => void copySecret(generated, 'Generated password', true)}
+              title={t('generator.copyTitle')}
+              aria-label={t('generator.copyAria')}
+              onClick={() => void copySecret(generated, t('generator.copyLabel'), true)}
             >
               <Copy size={16} />
             </button>
@@ -175,10 +177,10 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
             <div className="field-group">
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <label className="field-label" htmlFor={compact ? 'inline-gen-length' : 'gen-length'}>
-                  Length
+                  {t('generator.lengthLabel')}
                 </label>
                 <span className="mono" style={{ fontWeight: 700, fontSize: 13 }}>
-                  {length} characters
+                  {t('generator.lengthValue', { count: length })}
                 </span>
               </div>
               <div className="range-row">
@@ -200,7 +202,7 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
                   checked={uppercase}
                   onChange={(e) => setUppercase(e.target.checked)}
                 />
-                <span>Uppercase (A-Z)</span>
+                <span>{t('generator.uppercase')}</span>
               </label>
               <label className="checkbox-row">
                 <input
@@ -208,7 +210,7 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
                   checked={lowercase}
                   onChange={(e) => setLowercase(e.target.checked)}
                 />
-                <span>Lowercase (a-z)</span>
+                <span>{t('generator.lowercase')}</span>
               </label>
               <label className="checkbox-row">
                 <input
@@ -216,7 +218,7 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
                   checked={numbers}
                   onChange={(e) => setNumbers(e.target.checked)}
                 />
-                <span>Numbers (0-9)</span>
+                <span>{t('generator.numbers')}</span>
               </label>
               <label className="checkbox-row">
                 <input
@@ -224,7 +226,7 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
                   checked={symbols}
                   onChange={(e) => setSymbols(e.target.checked)}
                 />
-                <span>Symbols (!@#$)</span>
+                <span>{t('generator.symbols')}</span>
               </label>
             </div>
 
@@ -234,7 +236,7 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
                 checked={excludeAmbiguous}
                 onChange={(e) => setExcludeAmbiguous(e.target.checked)}
               />
-              <span>Exclude ambiguous characters (0, O, 1, l, I, |)</span>
+              <span>{t('generator.excludeAmbiguous')}</span>
             </label>
           </div>
         ) : (
@@ -242,10 +244,10 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
             <div className="field-group">
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <label className="field-label" htmlFor={compact ? 'inline-gen-words' : 'gen-words'}>
-                  Word Count
+                  {t('generator.wordCountLabel')}
                 </label>
                 <span className="mono" style={{ fontWeight: 700, fontSize: 13 }}>
-                  {wordCount} words
+                  {t('generator.wordCountValue', { count: wordCount })}
                 </span>
               </div>
               <div className="range-row">
@@ -262,7 +264,7 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
 
             <div className="field-group">
               <label className="field-label" htmlFor={compact ? 'inline-gen-sep' : 'gen-sep'}>
-                Word Separator
+                {t('generator.separatorLabel')}
               </label>
               <select
                 id={compact ? 'inline-gen-sep' : 'gen-sep'}
@@ -270,10 +272,10 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
                 value={separator}
                 onChange={(e) => setSeparator(e.target.value)}
               >
-                <option value="-">Hyphen (-)</option>
-                <option value=".">Period (.)</option>
-                <option value="_">Underscore (_)</option>
-                <option value=" ">Space</option>
+                <option value="-">{t('generator.sepHyphen')}</option>
+                <option value=".">{t('generator.sepPeriod')}</option>
+                <option value="_">{t('generator.sepUnderscore')}</option>
+                <option value=" ">{t('generator.sepSpace')}</option>
               </select>
             </div>
 
@@ -284,7 +286,7 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
                   checked={capitalize}
                   onChange={(e) => setCapitalize(e.target.checked)}
                 />
-                <span>Capitalize Words</span>
+                <span>{t('generator.capitalize')}</span>
               </label>
               <label className="checkbox-row">
                 <input
@@ -292,7 +294,7 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
                   checked={includeNumber}
                   onChange={(e) => setIncludeNumber(e.target.checked)}
                 />
-                <span>Include Number</span>
+                <span>{t('generator.includeNumber')}</span>
               </label>
             </div>
           </div>
@@ -301,7 +303,7 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <button type="button" className="btn" onClick={regenerate}>
             <RefreshCw size={15} />
-            Regenerate
+            {t('generator.regenerateBtn')}
           </button>
           {onUsePassword ? (
             <button
@@ -311,17 +313,17 @@ export const GeneratorView: React.FC<GeneratorViewProps> = ({ compact = false, o
               onClick={() => onUsePassword(generated)}
             >
               <Check size={15} />
-              Use This Password
+              {t('generator.usePassword')}
             </button>
           ) : (
             <button
               type="button"
               id="gen-copy-primary-btn"
               className="btn btn-primary"
-              onClick={() => void copySecret(generated, 'Generated password', true)}
+              onClick={() => void copySecret(generated, t('generator.copyLabel'), true)}
             >
               <Copy size={15} />
-              Copy Password
+              {t('generator.copyPassword')}
             </button>
           )}
         </div>

@@ -80,9 +80,11 @@ describe('VaultStorage (IndexedDB)', () => {
     expect(await storage.getSyncMeta()).toEqual(updatedMeta);
 
     expect(await storage.getAppPrefs()).toEqual(DEFAULT_APP_PREFERENCES);
+    expect((await storage.getAppPrefs()).language).toBe('system');
     const updatedPrefs = {
       ...DEFAULT_APP_PREFERENCES,
       theme: 'dark' as const,
+      language: 'es' as const,
       autoLockMinutes: 15,
       googleClientId: 'client-id-123.apps.googleusercontent.com',
     };
@@ -96,6 +98,7 @@ describe('VaultStorage (IndexedDB)', () => {
     await storage.saveAppPrefs({
       ...DEFAULT_APP_PREFERENCES,
       theme: 'light',
+      language: 'it',
       autoLockMinutes: 10,
       clipboardClearSeconds: 45,
       googleClientId: 'saved-client-id',
@@ -104,6 +107,7 @@ describe('VaultStorage (IndexedDB)', () => {
     await storage.clearVaultData({ keepPreferences: true });
     expect(await storage.hasLocalVault()).toBe(false);
     expect((await storage.getAppPrefs()).theme).toBe('light');
+    expect((await storage.getAppPrefs()).language).toBe('it');
 
     await storage.clearVaultData({ keepPreferences: false });
     expect(await storage.getAppPrefs()).toEqual(DEFAULT_APP_PREFERENCES);

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Cloud, KeyRound, Lock, Menu, Settings, Shield, Sparkles } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
 import { EntryDetail } from './EntryDetail';
 import { EntryEditor } from './EntryEditor';
@@ -11,6 +12,7 @@ import { SyncView } from './SyncView';
 
 export const AppShell: React.FC = () => {
   const { vaultData, lockVault, emptyTrash } = useVault();
+  const { t, language } = useI18n();
 
   const [section, setSection] = useState<AppSection>('vault');
   const [filter, setFilter] = useState<VaultFilter>({ kind: 'all' });
@@ -41,7 +43,7 @@ export const AppShell: React.FC = () => {
     const matchesSearch = q
       ? matchesFilter.filter((entry) => {
           if (entry.title.toLowerCase().includes(q)) return true;
-          if (entry.tags.some((t) => t.toLowerCase().includes(q))) return true;
+          if (entry.tags.some((tItem) => tItem.toLowerCase().includes(q))) return true;
           if (entry.type === 'login') {
             return (
               entry.username.toLowerCase().includes(q) ||
@@ -55,37 +57,38 @@ export const AppShell: React.FC = () => {
 
     return [...matchesSearch].sort((a, b) => {
       if (sortMode === 'title') {
-        return a.title.localeCompare(b.title);
+        return a.title.localeCompare(b.title, language);
       }
       if (sortMode === 'favorites') {
         if (a.favorite !== b.favorite) return a.favorite ? -1 : 1;
       }
       return b.updatedAt.localeCompare(a.updatedAt);
     });
-  }, [filter, searchQuery, sortMode, vaultData]);
+  }, [filter, language, searchQuery, sortMode, vaultData]);
 
   const filterTitle = useMemo(() => {
     switch (filter.kind) {
       case 'favorites':
-        return 'Favorites';
+        return t('sidebar.favorites');
       case 'logins':
-        return 'Logins';
+        return t('sidebar.logins');
       case 'notes':
-        return 'Secure Notes';
+        return t('sidebar.notes');
       case 'conflicts':
-        return 'Conflicts';
+        return t('sidebar.conflicts');
       case 'trash':
-        return 'Trash';
+        return t('sidebar.trash');
       case 'tag':
         return `#${filter.tag}`;
       case 'folder':
         return (
-          vaultData?.folders.find((f) => f.id === filter.folderId)?.name ?? 'Folder'
+          vaultData?.folders.find((f) => f.id === filter.folderId)?.name ??
+          t('sidebar.folderFallback')
         );
       default:
-        return 'All Items';
+        return t('sidebar.allItems');
     }
-  }, [filter, vaultData]);
+  }, [filter, t, vaultData]);
 
   const selectedEntry = useMemo(() => {
     if (!vaultData || !selectedId) return null;
@@ -144,17 +147,17 @@ export const AppShell: React.FC = () => {
           <Shield size={24} />
         </div>
         <div style={{ fontWeight: 700, fontSize: 16, color: 'var(--text-primary)' }}>
-          Secrets Vault Unlocked
+          {t('shell.emptyTitle')}
         </div>
         <div style={{ maxWidth: 360 }}>
-          Select an item from the list to inspect credentials, or create a new login or secure note.
+          {t('shell.emptyDescription')}
         </div>
         <button
           type="button"
           className="btn btn-primary"
           onClick={() => setEditingMode('create')}
         >
-          Create New Item
+          {t('shell.createNewItem')}
         </button>
       </div>
     );
@@ -168,16 +171,16 @@ export const AppShell: React.FC = () => {
             type="button"
             id="mobile-menu-toggle-btn"
             className="icon-btn"
-            aria-label="Open navigation menu"
+            aria-label={t('shell.openMenuAria')}
             onClick={() => setMobileMenuOpen((v) => !v)}
           >
             <Menu size={20} />
           </button>
-          <span style={{ fontWeight: 700, fontSize: 16 }}>Secrets</span>
+          <span style={{ fontWeight: 700, fontSize: 16 }}>{t('app.name')}</span>
         </div>
         <button type="button" className="btn btn-sm" onClick={lockVault}>
           <Lock size={13} />
-          Lock
+          {t('sidebar.lock')}
         </button>
       </header>
 
@@ -226,7 +229,7 @@ export const AppShell: React.FC = () => {
         </main>
       </div>
 
-      <nav className="mobile-bottom-nav" aria-label="Primary mobile navigation">
+      <nav className="mobile-bottom-nav" aria-label={t('shell.mobileNavAria')}>
         <button
           type="button"
           className={`mobile-nav-btn ${section === 'vault' ? 'active' : ''}`}
@@ -237,7 +240,7 @@ export const AppShell: React.FC = () => {
           }}
         >
           <KeyRound size={18} />
-          <span>Vault</span>
+          <span>{t('shell.mobileNavVault')}</span>
         </button>
         <button
           type="button"
@@ -245,7 +248,7 @@ export const AppShell: React.FC = () => {
           onClick={() => setSection('generator')}
         >
           <Sparkles size={18} />
-          <span>Generator</span>
+          <span>{t('shell.mobileNavGenerator')}</span>
         </button>
         <button
           type="button"
@@ -253,7 +256,7 @@ export const AppShell: React.FC = () => {
           onClick={() => setSection('sync')}
         >
           <Cloud size={18} />
-          <span>Sync</span>
+          <span>{t('shell.mobileNavSync')}</span>
         </button>
         <button
           type="button"
@@ -261,7 +264,7 @@ export const AppShell: React.FC = () => {
           onClick={() => setSection('settings')}
         >
           <Settings size={18} />
-          <span>Settings</span>
+          <span>{t('shell.mobileNavSettings')}</span>
         </button>
       </nav>
     </div>

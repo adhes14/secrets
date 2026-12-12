@@ -13,6 +13,14 @@ import {
   unlockVaultEnvelope,
   type UnlockedVaultSession,
 } from '../crypto/vaultCrypto';
+import {
+  getSystemLanguages,
+  readCachedLanguagePreference,
+  resolveLanguage,
+  translate,
+  translateError,
+  writeCachedLanguagePreference,
+} from '../i18n';
 import { createInitialSyncMeta, defaultVaultStorage } from '../storage/db';
 import { googleDriveAuth } from '../sync/googleAuth';
 import { GoogleDriveClient } from '../sync/googleDriveClient';
@@ -29,6 +37,7 @@ import {
   type AppPreferences,
   type LoginEntry,
   type NoteEntry,
+  type ResolvedLanguage,
   type VaultData,
   type VaultEnvelope,
   type VaultEntry,
@@ -76,6 +85,7 @@ interface VaultContextValue {
   syncMeta: SyncMeta;
   syncStatus: SyncStatus;
   appPrefs: AppPreferences;
+  resolvedLanguage: ResolvedLanguage;
   effectiveClientId: string;
   isOnline: boolean;
   driveAuthenticated: boolean;
@@ -137,7 +147,11 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [lifecycle, setLifecycle] = useState<VaultLifecycle>('loading');
   const [vaultData, setVaultData] = useState<VaultData | null>(null);
   const [syncMeta, setSyncMeta] = useState<SyncMeta>(createInitialSyncMeta);
-  const [appPrefs, setAppPrefs] = useState<AppPreferences>(DEFAULT_APP_PREFERENCES);
+  const [appPrefs, setAppPrefs] = useState<AppPreferences>(() => ({
+    ...DEFAULT_APP_PREFERENCES,
+    language: readCachedLanguagePreference(),
+  }));
+  const [systemLanguages, setSystemLanguages] = useState<readonly string[]>(getSystemLanguages);
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator === 'undefined' ? true : navigator.onLine !== false
   );
@@ -158,6 +172,16 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const driveClient = useMemo(() => new GoogleDriveClient(googleDriveAuth), []);
   const syncManager = useMemo(() => new SyncManager(defaultVaultStorage, driveClient), [driveClient]);
 
+  const resolvedLanguage = useMemo<ResolvedLanguage>(
+    () => resolveLanguage(appPrefs.language, systemLanguages),
+    [appPrefs.language, systemLanguages]
+  );
+
+  const resolvedLanguageRef = useRef<ResolvedLanguage>(resolvedLanguage);
+  useEffect(() => {
+    resolvedLanguageRef.current = resolvedLanguage;
+  }, [resolvedLanguage]);
+
   useEffect(() => {
     vaultDataRef.current = vaultData;
   }, [vaultData]);
@@ -174,6 +198,20 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     },
     [dismissToast]
   );
+
+  // Listen to OS/browser language changes when language preference is 'system'
+  useEffect(() => {
+    const onLanguageChange = () => {
+      setSystemLanguages(getSystemLanguages());
+    };
+    window.addEventListener('languagechange', onLanguageChange);
+    return () => window.removeEventListener('languagechange', onLanguageChange);
+  }, []);
+
+  // Keep cached language in sync
+  useEffect(() => {
+    writeCachedLanguagePreference(appPrefs.language);
+  }, [appPrefs.language]);
 
   // Theme application
   useEffect(() => {
@@ -241,15 +279,16 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const copySecret = useCallback(
     async (value: string, label: string, sensitive = true) => {
+      const lang = resolvedLanguageRef.current;
       try {
         await navigator.clipboard.writeText(value);
       } catch {
-        notify('Could not write to clipboard. Check browser permissions.', 'error');
+        notify(translate(lang, 'toast.clipboardWriteError'), 'error');
         return;
       }
 
       if (!sensitive) {
-        notify(`${label} copied to clipboard.`, 'success');
+        notify(translate(lang, 'toast.copiedSimple', { label }), 'success');
         return;
       }
 
@@ -261,7 +300,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const seconds = Math.max(5, appPrefs.clipboardClearSeconds);
       setClipboardLabel(label);
       setClipboardCountdown(seconds);
-      notify(`${label} copied. Clipboard clears in ${seconds}s.`, 'success');
+      notify(translate(lang, 'toast.copiedWithTimer', { label, seconds }), 'success');
 
       clipboardTimerRef.current = window.setInterval(() => {
         setClipboardCountdown((prev) => {
@@ -302,7 +341,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const checkTimeout = () => {
       if (Date.now() - lastActivityRef.current >= autoLockMs) {
         lockVault();
-        notify('Vault locked due to inactivity.', 'info');
+        notify(translate(resolvedLanguageRef.current, 'toast.autoLocked'), 'info');
       }
     };
 
@@ -337,6 +376,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setIsSyncing(true);
     try {
       const outcome = await syncManager.syncNow(session, currentData);
+      const lang = resolvedLanguageRef.current;
       setDriveAuthenticated(googleDriveAuth.isAuthenticated());
       setSyncMeta(outcome.syncMeta);
 
@@ -345,24 +385,32 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         vaultDataRef.current = outcome.vaultData;
         if (outcome.mergeSummary && outcome.mergeSummary.conflictsCreated > 0) {
           notify(
-            `Synced with ${outcome.mergeSummary.conflictsCreated} conflict(s) detected. Review in Conflicts.`,
+            translate(lang, 'toast.syncedWithConflicts', {
+              count: outcome.mergeSummary.conflictsCreated,
+            }),
             'warning'
           );
         } else {
-          notify('Vault synced with Google Drive.', 'success');
+          notify(translate(lang, 'toast.syncedSuccess'), 'success');
         }
       } else if (outcome.status === 'queued_offline') {
-        notify('Offline: changes queued for sync when internet returns.', 'info');
+        notify(translate(lang, 'toast.queuedOffline'), 'info');
       } else if (outcome.status === 'needs_reauth') {
-        notify(outcome.message, 'warning');
+        notify(
+          translateError(new Error(outcome.message), lang, 'error.needsReauth'),
+          'warning'
+        );
       } else if (outcome.status === 'vault_mismatch') {
         setVaultMismatch({
           remoteEnvelope: outcome.remoteEnvelope,
           remoteMeta: outcome.remoteMeta,
         });
-        notify('A different vault exists in Google Drive. Choose how to proceed.', 'warning');
+        notify(translate(lang, 'toast.vaultMismatch'), 'warning');
       } else if (outcome.status === 'error') {
-        notify(outcome.message, 'error');
+        notify(
+          translateError(new Error(outcome.message), lang, 'sidebar.syncStatus.error'),
+          'error'
+        );
       }
     } finally {
       setIsSyncing(false);
@@ -510,7 +558,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setSyncMeta(freshMeta);
     setVaultMismatch(null);
     setLifecycle('onboarding');
-    notify('Local vault wiped.', 'info');
+    notify(translate(resolvedLanguageRef.current, 'toast.vaultWiped'), 'info');
   }, [clearClipboardNow, notify]);
 
   const createEntry = useCallback(
@@ -561,7 +609,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ...current,
         entries: [entry, ...current.entries],
       });
-      notify('Item saved.', 'success');
+      notify(translate(resolvedLanguageRef.current, 'toast.itemSaved'), 'success');
       return entry;
     },
     [notify, persistMutation]
@@ -610,7 +658,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ...current,
         entries: nextEntries,
       });
-      notify('Item updated.', 'success');
+      notify(translate(resolvedLanguageRef.current, 'toast.itemUpdated'), 'success');
     },
     [notify, persistMutation]
   );
@@ -626,7 +674,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           e.id === entryId ? { ...e, deletedAt: now, updatedAt: now, revision: e.revision + 1 } : e
         ),
       });
-      notify('Moved to Trash.', 'info');
+      notify(translate(resolvedLanguageRef.current, 'toast.movedToTrash'), 'info');
     },
     [notify, persistMutation]
   );
@@ -642,7 +690,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           e.id === entryId ? { ...e, deletedAt: null, updatedAt: now, revision: e.revision + 1 } : e
         ),
       });
-      notify('Item restored from Trash.', 'success');
+      notify(translate(resolvedLanguageRef.current, 'toast.itemRestored'), 'success');
     },
     [notify, persistMutation]
   );
@@ -655,7 +703,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ...current,
         entries: current.entries.filter((e) => e.id !== entryId),
       });
-      notify('Item permanently deleted.', 'info');
+      notify(translate(resolvedLanguageRef.current, 'toast.itemDeletedForever'), 'info');
     },
     [notify, persistMutation]
   );
@@ -667,7 +715,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ...current,
       entries: current.entries.filter((e) => !e.deletedAt),
     });
-    notify('Trash emptied.', 'info');
+    notify(translate(resolvedLanguageRef.current, 'toast.trashEmptied'), 'info');
   }, [notify, persistMutation]);
 
   const createFolder = useCallback(
@@ -689,7 +737,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           },
         ],
       });
-      notify(`Folder "${trimmed}" created.`, 'success');
+      notify(translate(resolvedLanguageRef.current, 'toast.folderCreated', { name: trimmed }), 'success');
     },
     [notify, persistMutation]
   );
@@ -724,7 +772,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           e.folderId === folderId ? { ...e, folderId: null, updatedAt: now, revision: e.revision + 1 } : e
         ),
       });
-      notify('Folder deleted.', 'info');
+      notify(translate(resolvedLanguageRef.current, 'toast.folderDeleted'), 'info');
     },
     [notify, persistMutation]
   );
@@ -742,7 +790,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         next = resolveConflictKeepBoth(current, conflictCopyId);
       }
       await persistMutation(next);
-      notify('Conflict resolved.', 'success');
+      notify(translate(resolvedLanguageRef.current, 'toast.conflictResolved'), 'success');
     },
     [notify, persistMutation]
   );
@@ -767,7 +815,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setVaultData(rotated.data);
       const updatedMeta = await syncManager.markLocalChange();
       setSyncMeta(updatedMeta);
-      notify('Master password changed successfully.', 'success');
+      notify(translate(resolvedLanguageRef.current, 'toast.masterPwChanged'), 'success');
     },
     [notify, syncManager]
   );
@@ -788,13 +836,16 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!current) throw new Error('Vault is locked.');
       const applied = applyVaultImport(current, importedData, mode);
       await persistMutation(applied.data);
+      const lang = resolvedLanguageRef.current;
       if (applied.mergeSummary && applied.mergeSummary.conflictsCreated > 0) {
         notify(
-          `Imported with ${applied.mergeSummary.conflictsCreated} conflict(s) flagged for review.`,
+          translate(lang, 'toast.importedWithConflicts', {
+            count: applied.mergeSummary.conflictsCreated,
+          }),
           'warning'
         );
       } else {
-        notify('Encrypted backup imported successfully.', 'success');
+        notify(translate(lang, 'toast.importedSuccess'), 'success');
       }
     },
     [notify, persistMutation]
@@ -802,8 +853,9 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const connectGoogleDrive = useCallback(
     async (interactive = true): Promise<boolean> => {
+      const lang = resolvedLanguageRef.current;
       if (!effectiveClientId) {
-        notify('Enter your Google OAuth Client ID first.', 'warning');
+        notify(translate(lang, 'toast.missingClientId'), 'warning');
         return false;
       }
       try {
@@ -820,8 +872,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         await syncNow();
         return true;
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Failed to connect Google Drive.';
-        notify(msg, 'error');
+        notify(translateError(err, lang, 'toast.driveConnectFailed'), 'error');
         return false;
       }
     },
@@ -842,7 +893,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     await defaultVaultStorage.saveSyncMeta(nextMeta);
     setSyncMeta(nextMeta);
     setVaultMismatch(null);
-    notify('Disconnected from Google Drive. Local vault remains intact.', 'info');
+    notify(translate(resolvedLanguageRef.current, 'toast.driveDisconnected'), 'info');
   }, [notify]);
 
   const resolveVaultMismatchAdopt = useCallback(
@@ -858,7 +909,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setVaultData(adopted.data);
       setSyncMeta(adopted.syncMeta);
       setVaultMismatch(null);
-      notify('Adopted vault from Google Drive.', 'success');
+      notify(translate(resolvedLanguageRef.current, 'toast.driveAdopted'), 'success');
     },
     [notify, syncManager, vaultMismatch]
   );
@@ -880,7 +931,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setVaultData(merged.data);
       setSyncMeta(merged.syncMeta);
       setVaultMismatch(null);
-      notify('Merged local and Google Drive vaults.', 'success');
+      notify(translate(resolvedLanguageRef.current, 'toast.driveMerged'), 'success');
     },
     [notify, syncManager, vaultMismatch]
   );
@@ -906,7 +957,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       vaultDataRef.current = restored.data;
       setVaultData(restored.data);
       setSyncMeta(await defaultVaultStorage.getSyncMeta());
-      notify('Daily backup restored.', 'success');
+      notify(translate(resolvedLanguageRef.current, 'toast.dailyBackupRestored'), 'success');
     },
     [notify, syncManager]
   );
@@ -931,6 +982,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     syncMeta,
     syncStatus,
     appPrefs,
+    resolvedLanguage,
     effectiveClientId,
     isOnline,
     driveAuthenticated,
