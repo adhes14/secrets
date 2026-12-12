@@ -7,11 +7,10 @@ import {
 } from '../crypto/vaultCrypto';
 import type { VaultStorage } from '../storage/db';
 import type { DriveFileMeta, MergeResult, SyncMeta, SyncOutcome, SyncProvider } from '../types/sync';
-import type { VaultData, VaultEnvelope } from '../types/vault';
+import type { AppPreferences, VaultData, VaultEnvelope } from '../types/vault';
 import { DriveAuthError, OptimisticLockError } from './googleDriveClient';
 import { areEntriesContentEqual, mergeVaults } from './mergeEngine';
 
-export const DAILY_SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const MAX_DAILY_BACKUPS = 7;
 
 export class RemoteKeyWrapChangedError extends Error {
@@ -47,11 +46,18 @@ function areVaultsSemanticallyEqual(a: VaultData, b: VaultData): boolean {
   return true;
 }
 
-export function isDailySyncDue(meta: SyncMeta, now: Date = new Date()): boolean {
+export function shouldAutoSyncOnUnlock(
+  meta: SyncMeta,
+  prefs: Pick<AppPreferences, 'autoSyncOnUnlock' | 'autoSyncMinIntervalMinutes'>,
+  now: Date = new Date()
+): boolean {
+  if (!prefs.autoSyncOnUnlock || !meta.driveConnected) return false;
+  if (meta.pendingChanges) return true;
+  if (prefs.autoSyncMinIntervalMinutes <= 0) return true;
   if (!meta.lastSyncedAt) return true;
   const lastMs = Date.parse(meta.lastSyncedAt);
   if (Number.isNaN(lastMs)) return true;
-  return now.getTime() - lastMs >= DAILY_SYNC_INTERVAL_MS;
+  return now.getTime() - lastMs >= prefs.autoSyncMinIntervalMinutes * 60_000;
 }
 
 export class SyncManager {

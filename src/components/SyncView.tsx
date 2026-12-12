@@ -237,6 +237,57 @@ export const SyncView: React.FC = () => {
             </button>
           )}
         </div>
+
+        <div
+          style={{
+            borderTop: '1px solid var(--border-subtle)',
+            paddingTop: 14,
+            marginTop: 4,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+          }}
+        >
+          <span className="field-label">{t('sync.autoSyncSectionTitle')}</span>
+
+          <label className="checkbox-row" htmlFor="auto-sync-on-unlock-toggle">
+            <input
+              id="auto-sync-on-unlock-toggle"
+              type="checkbox"
+              checked={appPrefs.autoSyncOnUnlock}
+              onChange={(e) => void updatePreferences({ autoSyncOnUnlock: e.target.checked })}
+            />
+            <span>{t('sync.autoSyncOnUnlockLabel')}</span>
+          </label>
+          <p style={{ margin: '-6px 0 0', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+            {t('sync.autoSyncOnUnlockHint')}
+          </p>
+
+          <div className="field-group">
+            <label className="field-label" htmlFor="auto-sync-interval-select">
+              {t('sync.autoSyncIntervalLabel')}
+            </label>
+            <select
+              id="auto-sync-interval-select"
+              className="select"
+              disabled={!appPrefs.autoSyncOnUnlock}
+              value={appPrefs.autoSyncMinIntervalMinutes}
+              onChange={(e) =>
+                void updatePreferences({ autoSyncMinIntervalMinutes: Number(e.target.value) })
+              }
+            >
+              <option value={0}>{t('sync.intervalAlways')}</option>
+              <option value={15}>{t('sync.interval15m')}</option>
+              <option value={30}>{t('sync.interval30m')}</option>
+              <option value={60}>{t('sync.interval1h')}</option>
+              <option value={360}>{t('sync.interval6h')}</option>
+              <option value={1440}>{t('sync.interval24h')}</option>
+            </select>
+            <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              {t('sync.autoSyncIntervalHint')}
+            </p>
+          </div>
+        </div>
       </section>
 
       {vaultMismatch && (
