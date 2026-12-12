@@ -29,7 +29,7 @@ import {
   resolveConflictKeepMain,
   resolveConflictUseCopy,
 } from '../sync/mergeEngine';
-import { isDailySyncDue, SyncManager } from '../sync/syncManager';
+import { shouldAutoSyncOnUnlock, SyncManager } from '../sync/syncManager';
 import type { DriveFileMeta, SyncMeta, SyncStatus } from '../types/sync';
 import {
   createEmptyVaultData,
@@ -127,7 +127,7 @@ interface VaultContextValue {
 
   connectGoogleDrive: (interactive?: boolean) => Promise<boolean>;
   disconnectGoogleDrive: () => Promise<void>;
-  syncNow: (options?: { allowInteractiveReauth?: boolean }) => Promise<void>;
+  syncNow: (options?: { allowInteractiveReauth?: boolean; allowConsentFallback?: boolean }) => Promise<void>;
   resolveVaultMismatchAdopt: (remotePassword: string) => Promise<void>;
   resolveVaultMismatchMerge: (remotePassword: string) => Promise<void>;
   dismissVaultMismatch: () => void;
@@ -165,6 +165,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const sessionRef = useRef<UnlockedVaultSession | null>(null);
   const vaultDataRef = useRef<VaultData | null>(null);
+  const appPrefsRef = useRef<AppPreferences>(appPrefs);
   const lastActivityRef = useRef<number>(Date.now());
   const debounceSyncTimerRef = useRef<number | null>(null);
   const clipboardTimerRef = useRef<number | null>(null);
@@ -185,6 +186,10 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     vaultDataRef.current = vaultData;
   }, [vaultData]);
+
+  useEffect(() => {
+    appPrefsRef.current = appPrefs;
+  }, [appPrefs]);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -244,6 +249,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       googleDriveAuth.syncClientId(clientId);
       setDriveAuthenticated(googleDriveAuth.isAuthenticated());
       setSyncMeta(meta);
+      appPrefsRef.current = prefs;
       setAppPrefs(prefs);
       setLifecycle(hasVault ? 'locked' : 'onboarding');
     })();
@@ -405,7 +411,12 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [driveAuthenticated]);
 
   const requestDriveTokenWithHint = useCallback(
-    async (clientId: string, forceConsent: boolean, hint?: string | null): Promise<string> => {
+    async (
+      clientId: string,
+      forceConsent: boolean,
+      hint?: string | null,
+      allowConsentFallback = true
+    ): Promise<string> => {
       const normalizedHint = hint?.trim() || undefined;
       if (forceConsent) {
         return googleDriveAuth.requestAccessToken(clientId, {
@@ -419,7 +430,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           hint: normalizedHint,
         });
       } catch (err) {
-        if (err instanceof GoogleAuthError && err.code === 'TOKEN_FAILED') {
+        if (allowConsentFallback && err instanceof GoogleAuthError && err.code === 'TOKEN_FAILED') {
           return googleDriveAuth.requestAccessToken(clientId, {
             prompt: 'consent',
             hint: normalizedHint,
@@ -432,17 +443,23 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const syncNow = useCallback(
-    async (options?: { allowInteractiveReauth?: boolean }) => {
+    async (options?: { allowInteractiveReauth?: boolean; allowConsentFallback?: boolean }) => {
       const session = sessionRef.current;
       const currentData = vaultDataRef.current;
       if (!session || !currentData) return;
 
       const lang = resolvedLanguageRef.current;
+      const allowConsentFallback = options?.allowConsentFallback ?? true;
       if (options?.allowInteractiveReauth && !googleDriveAuth.isAuthenticated()) {
         const latestMeta = await defaultVaultStorage.getSyncMeta();
         if (latestMeta.driveConnected && effectiveClientId && isOnline) {
           try {
-            await requestDriveTokenWithHint(effectiveClientId, false, latestMeta.driveEmail);
+            await requestDriveTokenWithHint(
+              effectiveClientId,
+              false,
+              latestMeta.driveEmail,
+              allowConsentFallback
+            );
             setDriveAuthenticated(true);
             if (!latestMeta.driveEmail) {
               const email = await driveClient.getConnectedUserEmail();
@@ -454,7 +471,11 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             }
           } catch (err) {
             setDriveAuthenticated(googleDriveAuth.isAuthenticated());
-            notify(translateError(err, lang, 'toast.driveConnectFailed'), 'error');
+            if (!allowConsentFallback) {
+              notify(translate(lang, 'error.needsReauth'), 'warning');
+            } else {
+              notify(translateError(err, lang, 'toast.driveConnectFailed'), 'error');
+            }
             return;
           }
         }
@@ -505,21 +526,6 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [driveClient, effectiveClientId, isOnline, notify, requestDriveTokenWithHint, syncManager]
   );
 
-  // Drain pending offline changes automatically when browser comes back online
-  useEffect(() => {
-    if (
-      lifecycle === 'unlocked' &&
-      isOnline &&
-      syncMeta.driveConnected &&
-      googleDriveAuth.isAuthenticated() &&
-      !vaultMismatch &&
-      !syncMeta.lastError &&
-      (syncMeta.pendingChanges || isDailySyncDue(syncMeta))
-    ) {
-      void syncNow();
-    }
-  }, [isOnline, lifecycle, syncMeta, syncNow, vaultMismatch]);
-
   const persistMutation = useCallback(
     async (nextData: VaultData) => {
       const session = sessionRef.current;
@@ -537,12 +543,19 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       vaultDataRef.current = stamped;
       setSyncMeta(updatedMeta);
 
-      if (updatedMeta.driveConnected && isOnline && googleDriveAuth.isAuthenticated()) {
+      if (
+        appPrefsRef.current.autoSyncOnUnlock &&
+        updatedMeta.driveConnected &&
+        isOnline &&
+        googleDriveAuth.isAuthenticated()
+      ) {
         if (debounceSyncTimerRef.current !== null) {
           window.clearTimeout(debounceSyncTimerRef.current);
         }
         debounceSyncTimerRef.current = window.setTimeout(() => {
-          void syncNow();
+          if (appPrefsRef.current.autoSyncOnUnlock) {
+            void syncNow();
+          }
         }, 4000);
       }
     },
@@ -579,15 +592,12 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setSyncMeta(meta);
       setLifecycle('unlocked');
 
-      if (
-        meta.driveConnected &&
-        navigator.onLine &&
-        googleDriveAuth.isAuthenticated() &&
-        (meta.pendingChanges || isDailySyncDue(meta))
-      ) {
-        window.setTimeout(() => {
-          void syncNow();
-        }, 300);
+      const onlineNow = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+      if (onlineNow && shouldAutoSyncOnUnlock(meta, appPrefsRef.current)) {
+        void syncNow({
+          allowInteractiveReauth: true,
+          allowConsentFallback: false,
+        });
       }
     },
     [syncNow]
@@ -893,8 +903,13 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const updatePreferences = useCallback(async (patch: Partial<AppPreferences>) => {
+    if (patch.autoSyncOnUnlock === false && debounceSyncTimerRef.current !== null) {
+      window.clearTimeout(debounceSyncTimerRef.current);
+      debounceSyncTimerRef.current = null;
+    }
     setAppPrefs((prev) => {
       const next = { ...prev, ...patch };
+      appPrefsRef.current = next;
       void defaultVaultStorage.saveAppPrefs(next);
       return next;
     });

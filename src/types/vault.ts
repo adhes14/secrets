@@ -111,6 +111,8 @@ export interface AppPreferences {
   autoLockMinutes: number;
   clipboardClearSeconds: number;
   googleClientId: string;
+  autoSyncOnUnlock: boolean;
+  autoSyncMinIntervalMinutes: number;
 }
 
 export const DEFAULT_GENERATOR_SETTINGS: GeneratorDefaults = {
@@ -133,6 +135,8 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   autoLockMinutes: 5,
   clipboardClearSeconds: 30,
   googleClientId: '',
+  autoSyncOnUnlock: true,
+  autoSyncMinIntervalMinutes: 60,
 };
 
 export function createEmptyVaultData(nowIso: string = new Date().toISOString()): VaultData {

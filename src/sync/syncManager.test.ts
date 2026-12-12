@@ -6,7 +6,7 @@ import { testFixture } from '../test-utils/fixtures';
 import type { DriveFileMeta, SyncProvider } from '../types/sync';
 import { createEmptyVaultData, type LoginEntry, type VaultData } from '../types/vault';
 import { OptimisticLockError } from './googleDriveClient';
-import { isDailySyncDue, SyncManager } from './syncManager';
+import { shouldAutoSyncOnUnlock, SyncManager } from './syncManager';
 
 const FAST_TEST_KDF = {
   memoryKiB: 1024,
@@ -278,7 +278,7 @@ describe('SyncManager', () => {
     }
   });
 
-  it('prunes daily rolling backups beyond 7 days and checks 24h daily sync interval', async () => {
+  it('prunes daily rolling backups beyond 7 days and evaluates unlock auto-sync rules', async () => {
     const storage = makeStorage();
     const provider = new InMemoryDriveProvider();
     let day = 1;
@@ -295,9 +295,15 @@ describe('SyncManager', () => {
     );
     await storage.saveCurrentEnvelope(envelope);
 
-    expect(isDailySyncDue(await storage.getSyncMeta(), new Date('2026-12-01T12:00:00.000Z'))).toBe(
-      true
-    );
+    const initialMeta = await storage.getSyncMeta();
+    // Not connected to Drive yet -> should not auto-sync on unlock
+    expect(
+      shouldAutoSyncOnUnlock(
+        initialMeta,
+        { autoSyncOnUnlock: true, autoSyncMinIntervalMinutes: 60 },
+        new Date('2026-12-01T12:00:00.000Z')
+      )
+    ).toBe(false);
 
     for (day = 1; day <= 9; day += 1) {
       await syncManager.markLocalChange();
@@ -311,8 +317,49 @@ describe('SyncManager', () => {
     expect(backups[6].name).toBe('backup-2026-12-03.enc.json');
 
     const latestMeta = await storage.getSyncMeta();
-    expect(isDailySyncDue(latestMeta, new Date('2026-12-09T18:00:00.000Z'))).toBe(false);
-    expect(isDailySyncDue(latestMeta, new Date('2026-12-10T12:01:00.000Z'))).toBe(true);
+    // Last synced at 2026-12-09T12:00:00.000Z
+    expect(
+      shouldAutoSyncOnUnlock(
+        latestMeta,
+        { autoSyncOnUnlock: true, autoSyncMinIntervalMinutes: 60 },
+        new Date('2026-12-09T12:45:00.000Z')
+      )
+    ).toBe(false);
+    expect(
+      shouldAutoSyncOnUnlock(
+        latestMeta,
+        { autoSyncOnUnlock: true, autoSyncMinIntervalMinutes: 60 },
+        new Date('2026-12-09T13:00:00.000Z')
+      )
+    ).toBe(true);
+
+    // "Always" interval (0) syncs regardless of elapsed time
+    expect(
+      shouldAutoSyncOnUnlock(
+        latestMeta,
+        { autoSyncOnUnlock: true, autoSyncMinIntervalMinutes: 0 },
+        new Date('2026-12-09T12:01:00.000Z')
+      )
+    ).toBe(true);
+
+    // Pending local changes bypass the cooldown interval when auto-sync is enabled
+    const pendingMeta = { ...latestMeta, pendingChanges: true };
+    expect(
+      shouldAutoSyncOnUnlock(
+        pendingMeta,
+        { autoSyncOnUnlock: true, autoSyncMinIntervalMinutes: 60 },
+        new Date('2026-12-09T12:05:00.000Z')
+      )
+    ).toBe(true);
+
+    // Manual-only mode (autoSyncOnUnlock: false) never auto-syncs on unlock, even with pending changes
+    expect(
+      shouldAutoSyncOnUnlock(
+        pendingMeta,
+        { autoSyncOnUnlock: false, autoSyncMinIntervalMinutes: 0 },
+        new Date('2026-12-10T12:05:00.000Z')
+      )
+    ).toBe(false);
   });
 
   it('detects mismatched remote vaultId, adopts remote vault identity on merge, and prevents ping-pong across devices', async () => {
