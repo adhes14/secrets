@@ -6,6 +6,7 @@ import { EntryDetail } from './EntryDetail';
 import { EntryEditor } from './EntryEditor';
 import { EntryList, type SortMode } from './EntryList';
 import { GeneratorView } from './GeneratorView';
+import { RemoteKeyChangeModal } from './RemoteKeyChangeModal';
 import { SettingsView } from './SettingsView';
 import { Sidebar, type AppSection, type VaultFilter } from './Sidebar';
 import { SyncView } from './SyncView';
@@ -267,6 +268,8 @@ export const AppShell: React.FC = () => {
           <span>{t('shell.mobileNavSettings')}</span>
         </button>
       </nav>
+
+      <RemoteKeyChangeModal />
     </div>
   );
 };

@@ -1,6 +1,11 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createVaultEnvelope, encryptVaultData } from '../crypto/vaultCrypto';
+import {
+  changeMasterPassword,
+  createVaultEnvelope,
+  encryptVaultData,
+  unlockVaultEnvelope,
+} from '../crypto/vaultCrypto';
 import { createVaultStorage, type VaultStorage } from '../storage/db';
 import { testFixture } from '../test-utils/fixtures';
 import type { DriveFileMeta, SyncProvider } from '../types/sync';
@@ -430,5 +435,184 @@ describe('SyncManager', () => {
     // 4. Phone reconnects / syncs again -> also zero vault_mismatch
     const phoneFollowUp = await syncPhone.syncNow(phoneUnifiedSession, phoneVault);
     expect(phoneFollowUp.status).toBe('synced');
+  });
+
+  it('recovers when master password and DEK are rotated on another device, preserving 3-way merge changes and deletions', async () => {
+    const storageA = makeStorage();
+    const storageB = makeStorage();
+    const provider = new InMemoryDriveProvider();
+
+    const syncA = new SyncManager(storageA, provider, {
+      now: () => new Date('2026-12-12T10:00:00.000Z'),
+    });
+    const syncB = new SyncManager(storageB, provider, {
+      now: () => new Date('2026-12-12T10:15:00.000Z'),
+    });
+
+    const oldPw = testFixture('old-master-key');
+    const newPw = testFixture('new-master-key');
+
+    // 1. Device A creates vault with two entries (e1, e2) and syncs to Drive
+    const baseData = createEmptyVaultData('2026-12-10T00:00:00.000Z');
+    baseData.entries.push(
+      makeEntry('e1', 'Shared Entry', testFixture('e1-base'), '2026-12-10T00:00:00.000Z'),
+      makeEntry('e2', 'Deleted On A', testFixture('e2-base'), '2026-12-10T00:00:00.000Z')
+    );
+    const { envelope: initEnv, session: sessionAInitial } = await createVaultEnvelope(
+      oldPw,
+      baseData,
+      FAST_TEST_KDF
+    );
+    await storageA.saveCurrentEnvelope(initEnv);
+    const initSync = await syncA.syncNow(sessionAInitial, baseData);
+    expect(initSync.status).toBe('synced');
+
+    // 2. Device B adopts the vault with the old password
+    const initRemoteMeta = (await provider.getVaultFileMeta())!;
+    const adoptedB = await syncB.adoptRemoteVault(initEnv, initRemoteMeta, oldPw);
+
+    // 3. Device A changes master password (with DEK rotation), soft-deletes e2, adds e3, and syncs
+    const rotated = await changeMasterPassword(initEnv, oldPw, newPw, FAST_TEST_KDF, {
+      rotateDek: true,
+    });
+    const dataAAfterRotation: VaultData = {
+      ...rotated.data,
+      entries: [
+        ...rotated.data.entries.map((e) =>
+          e.id === 'e2'
+            ? { ...e, deletedAt: '2026-12-12T10:05:00.000Z', updatedAt: '2026-12-12T10:05:00.000Z', revision: 2 }
+            : e
+        ),
+        makeEntry('e3', 'Added On A', testFixture('e3-a'), '2026-12-12T10:05:00.000Z'),
+      ],
+      updatedAt: '2026-12-12T10:05:00.000Z',
+    };
+    await storageA.saveCurrentEnvelope(rotated.envelope);
+    await syncA.markLocalChange();
+    const syncARotated = await syncA.syncNow(rotated.session, dataAAfterRotation);
+    expect(syncARotated.status).toBe('synced');
+
+    // 4. Device B makes an offline local addition (e4) while still unlocked with oldPw
+    const dataBOffline: VaultData = {
+      ...adoptedB.data,
+      entries: [
+        ...adoptedB.data.entries,
+        makeEntry('e4', 'Added Offline On B', testFixture('e4-b'), '2026-12-12T10:10:00.000Z'),
+      ],
+      updatedAt: '2026-12-12T10:10:00.000Z',
+    };
+    await syncB.markLocalChange();
+
+    // 5. Device B attempts to sync -> receives remote_key_changed outcome
+    const bSyncOutcome = await syncB.syncNow(adoptedB.session, dataBOffline);
+    expect(bSyncOutcome.status).toBe('remote_key_changed');
+    if (bSyncOutcome.status !== 'remote_key_changed') return;
+    expect(bSyncOutcome.syncMeta.lastError).toContain('master password was changed');
+
+    // Wrong password must fail without mutating local envelope
+    await expect(
+      syncB.resolveRemoteKeyChangeMerge(
+        adoptedB.session,
+        dataBOffline,
+        bSyncOutcome.remoteEnvelope,
+        bSyncOutcome.remoteMeta,
+        testFixture('wrong-password')
+      )
+    ).rejects.toThrow();
+
+    // 6. Device B resolves with newPw -> 3-way merge preserves e1, e3, e4 and respects soft-deletion of e2 with 0 conflicts
+    const resolved = await syncB.resolveRemoteKeyChangeMerge(
+      adoptedB.session,
+      dataBOffline,
+      bSyncOutcome.remoteEnvelope,
+      bSyncOutcome.remoteMeta,
+      newPw
+    );
+
+    const activeIds = resolved.data.entries.filter((e) => !e.deletedAt).map((e) => e.id).sort();
+    expect(activeIds).toEqual(['e1', 'e3', 'e4']);
+    expect(resolved.data.entries.find((e) => e.id === 'e2')?.deletedAt).toBe('2026-12-12T10:05:00.000Z');
+    expect(resolved.mergeSummary.conflictsCreated).toBe(0);
+    expect(resolved.syncMeta.pendingChanges).toBe(false);
+    expect(resolved.syncMeta.lastError).toBeNull();
+    expect(resolved.envelope.keyWrap.wrappedDek).toBe(rotated.session.keyWrap.wrappedDek);
+
+    // Local envelope on Device B can now be unlocked with newPw (and not oldPw)
+    const savedOnB = (await storageB.getCurrentEnvelope())!;
+    const unlockedOnB = await unlockVaultEnvelope(savedOnB, newPw);
+    expect(unlockedOnB.data.entries.filter((e) => !e.deletedAt).map((e) => e.id).sort()).toEqual([
+      'e1',
+      'e3',
+      'e4',
+    ]);
+    await expect(unlockVaultEnvelope(savedOnB, oldPw)).rejects.toThrow();
+
+    // 7. Device A syncs again and seamlessly receives e4 with zero errors
+    const syncAFollowUp = await syncA.syncNow(rotated.session, dataAAfterRotation);
+    expect(syncAFollowUp.status).toBe('synced');
+    if (syncAFollowUp.status === 'synced') {
+      expect(syncAFollowUp.vaultData.entries.filter((e) => !e.deletedAt).map((e) => e.id).sort()).toEqual([
+        'e1',
+        'e3',
+        'e4',
+      ]);
+    }
+  });
+
+  it('adopts remote envelope without redundant Drive upload when Device B has no pending local changes', async () => {
+    const storageA = makeStorage();
+    const storageB = makeStorage();
+    const provider = new InMemoryDriveProvider();
+
+    const syncA = new SyncManager(storageA, provider, {
+      now: () => new Date('2026-12-12T10:00:00.000Z'),
+    });
+    const syncB = new SyncManager(storageB, provider, {
+      now: () => new Date('2026-12-12T10:05:00.000Z'),
+    });
+
+    const oldPw = testFixture('old-clean-key');
+    const newPw = testFixture('new-clean-key');
+
+    const baseData = createEmptyVaultData('2026-12-10T00:00:00.000Z');
+    baseData.entries.push(
+      makeEntry('e1', 'Entry 1', testFixture('e1-clean'), '2026-12-10T00:00:00.000Z')
+    );
+    const { envelope: initEnv, session: sessionA } = await createVaultEnvelope(
+      oldPw,
+      baseData,
+      FAST_TEST_KDF
+    );
+    await storageA.saveCurrentEnvelope(initEnv);
+    await syncA.syncNow(sessionA, baseData);
+
+    const initMeta = (await provider.getVaultFileMeta())!;
+    const adoptedB = await syncB.adoptRemoteVault(initEnv, initMeta, oldPw);
+
+    // Device A rotates password and syncs
+    const rotated = await changeMasterPassword(initEnv, oldPw, newPw, FAST_TEST_KDF);
+    await storageA.saveCurrentEnvelope(rotated.envelope);
+    await syncA.markLocalChange();
+    await syncA.syncNow(rotated.session, rotated.data);
+    const revBeforeB = provider.revisionCounter;
+
+    // Device B syncs with no local pending changes
+    const bOutcome = await syncB.syncNow(adoptedB.session, adoptedB.data);
+    expect(bOutcome.status).toBe('remote_key_changed');
+    if (bOutcome.status !== 'remote_key_changed') return;
+
+    const resolved = await syncB.resolveRemoteKeyChangeMerge(
+      adoptedB.session,
+      adoptedB.data,
+      bOutcome.remoteEnvelope,
+      bOutcome.remoteMeta,
+      newPw
+    );
+
+    // No extra Drive upload was performed
+    expect(provider.revisionCounter).toBe(revBeforeB);
+    expect(resolved.syncMeta.lastError).toBeNull();
+    expect(resolved.syncMeta.pendingChanges).toBe(false);
+    expect(resolved.envelope.keyWrap.wrappedDek).toBe(rotated.session.keyWrap.wrappedDek);
   });
 });

@@ -74,6 +74,12 @@ export type SyncOutcome =
       syncMeta: SyncMeta;
     }
   | {
+      status: 'remote_key_changed';
+      remoteEnvelope: VaultEnvelope;
+      remoteMeta: DriveFileMeta;
+      syncMeta: SyncMeta;
+    }
+  | {
       status: 'error';
       syncMeta: SyncMeta;
       message: string;
