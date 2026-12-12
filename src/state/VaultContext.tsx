@@ -6,6 +6,7 @@ import {
   previewEncryptedImport,
   type VaultImportPreview,
 } from '../backup/vaultExportImport';
+import { getKdfProfileParams, type KdfSecurityProfile } from '../crypto/kdf';
 import {
   changeMasterPassword,
   createVaultEnvelope,
@@ -35,6 +36,7 @@ import {
   createEmptyVaultData,
   DEFAULT_APP_PREFERENCES,
   type AppPreferences,
+  type KdfParams,
   type LoginEntry,
   type NoteEntry,
   type ResolvedLanguage,
@@ -79,9 +81,15 @@ export type NewNoteInput = {
 
 export type NewEntryInput = NewLoginInput | NewNoteInput;
 
+export interface ChangePasswordOptions {
+  kdfProfile?: KdfSecurityProfile;
+  rotateDek?: boolean;
+}
+
 interface VaultContextValue {
   lifecycle: VaultLifecycle;
   vaultData: VaultData | null;
+  currentKdf: KdfParams | null;
   syncMeta: SyncMeta;
   syncStatus: SyncStatus;
   appPrefs: AppPreferences;
@@ -99,7 +107,7 @@ interface VaultContextValue {
   copySecret: (value: string, label: string, sensitive?: boolean) => Promise<void>;
   clearClipboardNow: () => Promise<void>;
 
-  createNewVault: (masterPassword: string) => Promise<void>;
+  createNewVault: (masterPassword: string, kdfProfile?: KdfSecurityProfile) => Promise<void>;
   unlockVault: (masterPassword: string) => Promise<void>;
   lockVault: () => void;
   restoreFromEncryptedBackup: (rawJson: string, password: string) => Promise<void>;
@@ -120,7 +128,11 @@ interface VaultContextValue {
   resolveConflict: (conflictCopyId: string, resolution: 'keep-main' | 'use-copy' | 'keep-both') => Promise<void>;
 
   updatePreferences: (patch: Partial<AppPreferences>) => Promise<void>;
-  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  changePassword: (
+    currentPassword: string,
+    newPassword: string,
+    options?: ChangePasswordOptions
+  ) => Promise<void>;
   exportVault: (masterPassword: string) => Promise<{ json: string; filename: string }>;
   previewImport: (rawJson: string, importPassword: string) => Promise<VaultImportPreview>;
   commitImport: (importedData: VaultData, mode: 'merge' | 'replace') => Promise<void>;
@@ -146,6 +158,7 @@ const ENV_GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | 
 export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [lifecycle, setLifecycle] = useState<VaultLifecycle>('loading');
   const [vaultData, setVaultData] = useState<VaultData | null>(null);
+  const [currentKdf, setCurrentKdf] = useState<KdfParams | null>(null);
   const [syncMeta, setSyncMeta] = useState<SyncMeta>(createInitialSyncMeta);
   const [appPrefs, setAppPrefs] = useState<AppPreferences>(() => ({
     ...DEFAULT_APP_PREFERENCES,
@@ -164,6 +177,10 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [clipboardLabel, setClipboardLabel] = useState<string | null>(null);
 
   const sessionRef = useRef<UnlockedVaultSession | null>(null);
+  const setActiveSession = useCallback((session: UnlockedVaultSession | null) => {
+    sessionRef.current = session;
+    setCurrentKdf(session ? session.kdf : null);
+  }, []);
   const vaultDataRef = useRef<VaultData | null>(null);
   const appPrefsRef = useRef<AppPreferences>(appPrefs);
   const lastActivityRef = useRef<number>(Date.now());
@@ -329,12 +346,12 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       window.clearTimeout(debounceSyncTimerRef.current);
       debounceSyncTimerRef.current = null;
     }
-    sessionRef.current = null;
+    setActiveSession(null);
     vaultDataRef.current = null;
     setVaultData(null);
     setVaultMismatch(null);
     setLifecycle('locked');
-  }, []);
+  }, [setActiveSession]);
 
   // Inactivity auto-lock + visibilitychange lock check for mobile backgrounding
   useEffect(() => {
@@ -562,19 +579,27 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [isOnline, syncManager, syncNow]
   );
 
-  const createNewVault = useCallback(async (masterPassword: string) => {
-    const initialData = createEmptyVaultData();
-    const { envelope, session } = await createVaultEnvelope(masterPassword, initialData);
-    await defaultVaultStorage.saveCurrentEnvelope(envelope);
-    await defaultVaultStorage.saveBaseEnvelope(null);
-    const meta = await defaultVaultStorage.getSyncMeta();
+  const createNewVault = useCallback(
+    async (masterPassword: string, kdfProfile?: KdfSecurityProfile) => {
+      const initialData = createEmptyVaultData();
+      const kdfOverrides = kdfProfile ? getKdfProfileParams(kdfProfile) : undefined;
+      const { envelope, session } = await createVaultEnvelope(
+        masterPassword,
+        initialData,
+        kdfOverrides
+      );
+      await defaultVaultStorage.saveCurrentEnvelope(envelope);
+      await defaultVaultStorage.saveBaseEnvelope(null);
+      const meta = await defaultVaultStorage.getSyncMeta();
 
-    sessionRef.current = session;
-    vaultDataRef.current = initialData;
-    setVaultData(initialData);
-    setSyncMeta(meta);
-    setLifecycle('unlocked');
-  }, []);
+      setActiveSession(session);
+      vaultDataRef.current = initialData;
+      setVaultData(initialData);
+      setSyncMeta(meta);
+      setLifecycle('unlocked');
+    },
+    [setActiveSession]
+  );
 
   const unlockVault = useCallback(
     async (masterPassword: string) => {
@@ -586,7 +611,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       const { data, session } = await unlockVaultEnvelope(envelope, masterPassword);
       const meta = await defaultVaultStorage.getSyncMeta();
-      sessionRef.current = session;
+      setActiveSession(session);
       vaultDataRef.current = data;
       setVaultData(data);
       setSyncMeta(meta);
@@ -600,22 +625,25 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         });
       }
     },
-    [syncNow]
+    [setActiveSession, syncNow]
   );
 
-  const restoreFromEncryptedBackup = useCallback(async (rawJson: string, password: string) => {
-    const preview = await previewEncryptedImport(rawJson, password);
-    const { envelope, session } = await createVaultEnvelope(password, preview.data);
-    await defaultVaultStorage.saveCurrentEnvelope(envelope);
-    await defaultVaultStorage.saveBaseEnvelope(null);
-    const meta = await defaultVaultStorage.getSyncMeta();
+  const restoreFromEncryptedBackup = useCallback(
+    async (rawJson: string, password: string) => {
+      const preview = await previewEncryptedImport(rawJson, password);
+      const { envelope, session } = await createVaultEnvelope(password, preview.data);
+      await defaultVaultStorage.saveCurrentEnvelope(envelope);
+      await defaultVaultStorage.saveBaseEnvelope(null);
+      const meta = await defaultVaultStorage.getSyncMeta();
 
-    sessionRef.current = session;
-    vaultDataRef.current = preview.data;
-    setVaultData(preview.data);
-    setSyncMeta(meta);
-    setLifecycle('unlocked');
-  }, []);
+      setActiveSession(session);
+      vaultDataRef.current = preview.data;
+      setVaultData(preview.data);
+      setSyncMeta(meta);
+      setLifecycle('unlocked');
+    },
+    [setActiveSession]
+  );
 
   const restoreFromDriveOnOnboarding = useCallback(
     async (clientIdInput: string, masterPassword: string) => {
@@ -644,13 +672,13 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         await defaultVaultStorage.saveSyncMeta(finalMeta);
       }
 
-      sessionRef.current = adopted.session;
+      setActiveSession(adopted.session);
       vaultDataRef.current = adopted.data;
       setVaultData(adopted.data);
       setSyncMeta(finalMeta);
       setLifecycle('unlocked');
     },
-    [appPrefs, driveClient, effectiveClientId, syncManager]
+    [appPrefs, driveClient, effectiveClientId, setActiveSession, syncManager]
   );
 
   const resetLocalVault = useCallback(async () => {
@@ -659,14 +687,14 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setDriveAuthenticated(false);
     await defaultVaultStorage.clearVaultData({ keepPreferences: true });
     const freshMeta = await defaultVaultStorage.getSyncMeta();
-    sessionRef.current = null;
+    setActiveSession(null);
     vaultDataRef.current = null;
     setVaultData(null);
     setSyncMeta(freshMeta);
     setVaultMismatch(null);
     setLifecycle('onboarding');
     notify(translate(resolvedLanguageRef.current, 'toast.vaultWiped'), 'info');
-  }, [clearClipboardNow, notify]);
+  }, [clearClipboardNow, notify, setActiveSession]);
 
   const createEntry = useCallback(
     async (input: NewEntryInput): Promise<VaultEntry> => {
@@ -916,20 +944,48 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const changePassword = useCallback(
-    async (currentPassword: string, newPassword: string) => {
+    async (
+      currentPassword: string,
+      newPassword: string,
+      options?: ChangePasswordOptions
+    ) => {
       const currentEnvelope = await defaultVaultStorage.getCurrentEnvelope();
       if (!currentEnvelope) throw new Error('No local vault found.');
 
-      const rotated = await changeMasterPassword(currentEnvelope, currentPassword, newPassword);
+      const kdfOverrides = options?.kdfProfile
+        ? getKdfProfileParams(options.kdfProfile)
+        : {
+            memoryKiB: currentEnvelope.kdf.memoryKiB,
+            iterations: currentEnvelope.kdf.iterations,
+            parallelism: currentEnvelope.kdf.parallelism,
+            hashLength: currentEnvelope.kdf.hashLength,
+          };
+
+      const rotated = await changeMasterPassword(
+        currentEnvelope,
+        currentPassword,
+        newPassword,
+        kdfOverrides,
+        { rotateDek: options?.rotateDek }
+      );
       await defaultVaultStorage.saveCurrentEnvelope(rotated.envelope);
-      sessionRef.current = rotated.session;
+      if (options?.rotateDek) {
+        await defaultVaultStorage.saveBaseEnvelope(null);
+      }
+      setActiveSession(rotated.session);
       vaultDataRef.current = rotated.data;
       setVaultData(rotated.data);
       const updatedMeta = await syncManager.markLocalChange();
       setSyncMeta(updatedMeta);
-      notify(translate(resolvedLanguageRef.current, 'toast.masterPwChanged'), 'success');
+      notify(
+        translate(
+          resolvedLanguageRef.current,
+          options?.rotateDek ? 'toast.masterPwAndKeyRotated' : 'toast.masterPwChanged'
+        ),
+        'success'
+      );
     },
-    [notify, syncManager]
+    [notify, setActiveSession, syncManager]
   );
 
   const exportVault = useCallback(async (masterPassword: string) => {
@@ -1022,14 +1078,14 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         vaultMismatch.remoteMeta,
         remotePassword
       );
-      sessionRef.current = adopted.session;
+      setActiveSession(adopted.session);
       vaultDataRef.current = adopted.data;
       setVaultData(adopted.data);
       setSyncMeta(adopted.syncMeta);
       setVaultMismatch(null);
       notify(translate(resolvedLanguageRef.current, 'toast.driveAdopted'), 'success');
     },
-    [notify, syncManager, vaultMismatch]
+    [notify, setActiveSession, syncManager, vaultMismatch]
   );
 
   const resolveVaultMismatchMerge = useCallback(
@@ -1043,14 +1099,14 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         vaultMismatch.remoteMeta,
         remotePassword
       );
-      sessionRef.current = merged.session;
+      setActiveSession(merged.session);
       vaultDataRef.current = merged.data;
       setVaultData(merged.data);
       setSyncMeta(merged.syncMeta);
       setVaultMismatch(null);
       notify(translate(resolvedLanguageRef.current, 'toast.driveMerged'), 'success');
     },
-    [notify, syncManager, vaultMismatch]
+    [notify, setActiveSession, syncManager, vaultMismatch]
   );
 
   const dismissVaultMismatch = useCallback(() => setVaultMismatch(null), []);
@@ -1096,6 +1152,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const value: VaultContextValue = {
     lifecycle,
     vaultData,
+    currentKdf,
     syncMeta,
     syncStatus,
     appPrefs,

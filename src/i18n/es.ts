@@ -31,6 +31,16 @@ export const es: TranslationDict = {
 
   // Onboarding
   'onboarding.subtitle': 'Bóveda de contraseñas sin conexión de conocimiento cero con sincronización en Google Drive',
+  'onboarding.aboutTitle': '¿Qué es Secrets y qué tan seguro es?',
+  'onboarding.aboutItem1Title': 'Tu bóveda privada, sin servidores ni suscripciones',
+  'onboarding.aboutItem1Body':
+    'Guarda tus contraseñas y notas privadas directamente en tu dispositivo. Funciona sin internet y opcionalmente se sincroniza con tu propio Google Drive.',
+  'onboarding.aboutItem2Title': 'Solo tú tienes la llave',
+  'onboarding.aboutItem2Body':
+    'Todo se cierra con llave en tu dispositivo usando tu contraseña maestra antes de guardarse o sincronizarse. Ni Google ni nadie más puede leer tus datos.',
+  'onboarding.aboutItem3Title': 'Protección preparada para el futuro',
+  'onboarding.aboutItem3Body':
+    'Usa cifrado moderno (Argon2id + AES-256) diseñado para resistir ataques con IA y computadoras cuánticas: solo asegúrate de elegir una buena contraseña maestra.',
   'onboarding.tabsAriaLabel': 'Opciones de configuración de la bóveda',
   'onboarding.tabCreate': 'Crear bóveda',
   'onboarding.tabDrive': 'Google Drive',
@@ -38,14 +48,25 @@ export const es: TranslationDict = {
   'onboarding.zeroKnowledgeWarning':
     'Tu contraseña maestra nunca se almacena ni se transmite. Si la pierdes, no podrás recuperar tu bóveda cifrada.',
   'onboarding.masterPassword': 'Contraseña maestra',
-  'onboarding.masterPasswordPlaceholder': 'Mínimo 10 caracteres',
+  'onboarding.masterPasswordPlaceholder': 'Mínimo 12 caracteres (o una frase segura)',
+  'onboarding.suggestPassphraseBtn': 'Sugerir frase segura',
   'onboarding.showMasterPassword': 'Mostrar contraseña maestra',
   'onboarding.hideMasterPassword': 'Ocultar contraseña maestra',
   'onboarding.confirmMasterPassword': 'Confirmar contraseña maestra',
   'onboarding.confirmMasterPasswordPlaceholder': 'Vuelve a ingresar la contraseña maestra',
+  'onboarding.kdfAdvancedToggle': 'Nivel de protección (avanzado)',
+  'onboarding.kdfProfileLabel': 'Fuerza de derivación de clave (Argon2id)',
+  'onboarding.kdfProfileHint':
+    'Los niveles altos frenan aún más los ataques sin conexión, pero tardan un poco más en desbloquear en teléfonos.',
   'onboarding.createSubmit': 'Crear bóveda cifrada',
   'onboarding.createBusy': 'Derivando claves Argon2id...',
-  'onboarding.errorMinLength': 'Usa una contraseña maestra de al menos 10 caracteres.',
+  'onboarding.errorMinLength': 'Usa una contraseña maestra de al menos 12 caracteres.',
+  'onboarding.errorTrivialPattern':
+    'Evita caracteres repetidos o secuencias simples como "123456" o "abcdef".',
+  'onboarding.errorTooWeak':
+    'Esta contraseña es muy fácil de adivinar. Hazla más larga o combina palabras, letras, números y símbolos.',
+  'onboarding.weakRecommendedWarning':
+    'Aceptable, pero una frase más larga (Fuerte / 75+ bits) te protege mucho mejor contra ataques asistidos por IA.',
   'onboarding.errorMismatch': 'Las contraseñas maestras no coinciden.',
   'onboarding.errorCreateFailed': 'No se pudo crear la bóveda.',
   'onboarding.driveDescription':
@@ -74,6 +95,12 @@ export const es: TranslationDict = {
   'onboarding.errorMissingBackupPassword': 'Ingresa la contraseña maestra usada para cifrar este respaldo.',
   'onboarding.errorBackupRestoreFailed': 'No se pudo descifrar el archivo de respaldo.',
 
+  // Security KDF profiles
+  'security.kdfProfile.standard': 'Estándar — 64 MiB, 3 iteraciones (Recomendado para móvil y PC)',
+  'security.kdfProfile.high': 'Alto — 128 MiB, 4 iteraciones (Más fuerte para PC)',
+  'security.kdfProfile.maximum': 'Máximo — 256 MiB, 4 iteraciones (Ideal para equipos potentes)',
+  'security.kdfProfile.custom': 'Personalizado',
+
   // Unlock
   'unlock.subtitle': 'La bóveda está bloqueada',
   'unlock.pendingChangesNotice':
@@ -85,6 +112,9 @@ export const es: TranslationDict = {
   'unlock.errorEmptyPassword': 'Ingresa tu contraseña maestra.',
   'unlock.errorUnlockFailed': 'No se pudo desbloquear la bóveda.',
   'unlock.cryptoFooter': 'Cifrado localmente con Argon2id + AES-256-GCM',
+  'unlock.howItWorksBtn': '¿Cómo se protegen tus datos?',
+  'unlock.howItWorksSummary':
+    'Tus contraseñas se cifran en tu propio dispositivo con tu contraseña maestra usando Argon2id + AES-256, un estándar moderno resistente a ataques con IA y computadoras cuánticas. Nadie más puede leerlas, ni siquiera Google.',
   'unlock.resetButton': 'Reiniciar bóveda',
   'unlock.resetModalTitle': 'Reiniciar bóveda local',
   'unlock.resetModalWarning':
@@ -458,6 +488,8 @@ export const es: TranslationDict = {
   'settings.clipboardClearLabel': 'Limpieza automática del portapapeles',
   'settings.seconds': '{count} segundos',
   'settings.changePasswordBtn': 'Cambiar contraseña maestra',
+  'settings.securityProfileLabel': 'Protección de cifrado actual',
+  'settings.securityProfileValue': '{profile} ({memoryMiB} MiB, {iterations}x)',
   'settings.migrationTitle': 'Exportar e importar (.vault.json)',
   'settings.migrationSubtitle':
     'Crea respaldos portables cifrados con AES-256-GCM o migra desde otro dispositivo sin conexión.',
@@ -470,9 +502,13 @@ export const es: TranslationDict = {
   'settings.currentPwLabel': 'Contraseña maestra actual',
   'settings.newPwLabel': 'Nueva contraseña maestra',
   'settings.confirmNewPwLabel': 'Confirmar nueva contraseña maestra',
+  'settings.kdfProfileSelectLabel': 'Nivel de protección (Argon2id)',
+  'settings.rotateDekLabel': 'Rotar también la clave interna de cifrado (DEK)',
+  'settings.rotateDekHint':
+    'Genera una clave interna nueva de 256 bits y vuelve a cifrar todo. Recomendado si sospechas que tu contraseña anterior y un respaldo antiguo quedaron expuestos.',
   'settings.changePwBusy': 'Re-cifrando clave de la bóveda...',
   'settings.changePwSubmit': 'Actualizar contraseña maestra',
-  'settings.errorPwMinLength': 'La nueva contraseña maestra debe tener al menos 10 caracteres.',
+  'settings.errorPwMinLength': 'La nueva contraseña maestra debe tener al menos 12 caracteres.',
   'settings.errorPwMismatch': 'Las nuevas contraseñas maestras no coinciden.',
   'settings.errorPwFailed': 'No se pudo cambiar la contraseña maestra.',
   'settings.exportModalTitle': 'Exportar bóveda cifrada',
@@ -528,6 +564,7 @@ export const es: TranslationDict = {
   'toast.folderDeleted': 'Carpeta eliminada.',
   'toast.conflictResolved': 'Conflicto resuelto.',
   'toast.masterPwChanged': 'Contraseña maestra actualizada correctamente.',
+  'toast.masterPwAndKeyRotated': 'Contraseña maestra y clave interna de cifrado rotadas correctamente.',
   'toast.importedWithConflicts':
     'Importado con {count} conflicto(s) marcado(s) para revisión.',
   'toast.importedSuccess': 'Respaldo cifrado importado correctamente.',

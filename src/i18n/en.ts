@@ -29,6 +29,16 @@ export const en = {
 
   // Onboarding
   'onboarding.subtitle': 'Zero-knowledge offline password vault with Google Drive sync',
+  'onboarding.aboutTitle': 'What is Secrets and how safe is it?',
+  'onboarding.aboutItem1Title': 'Your private vault, no servers or subscriptions',
+  'onboarding.aboutItem1Body':
+    'Save passwords and private notes right on your device. It works offline and can optionally sync using your own Google Drive.',
+  'onboarding.aboutItem2Title': 'Only you hold the key',
+  'onboarding.aboutItem2Body':
+    'Everything is locked on your device with your master password before it is saved or synced. Not even Google or the app creators can read it.',
+  'onboarding.aboutItem3Title': 'Built to stay safe for the future',
+  'onboarding.aboutItem3Body':
+    'Uses modern encryption (Argon2id + AES-256) designed to resist AI guessing attacks and future quantum computers—just pick a strong master password.',
   'onboarding.tabsAriaLabel': 'Vault setup options',
   'onboarding.tabCreate': 'Create Vault',
   'onboarding.tabDrive': 'Google Drive',
@@ -36,14 +46,25 @@ export const en = {
   'onboarding.zeroKnowledgeWarning':
     'Your master password is never stored or transmitted. If you lose it, your encrypted vault cannot be recovered.',
   'onboarding.masterPassword': 'Master Password',
-  'onboarding.masterPasswordPlaceholder': 'Minimum 10 characters',
+  'onboarding.masterPasswordPlaceholder': 'Minimum 12 characters (or a passphrase)',
+  'onboarding.suggestPassphraseBtn': 'Suggest strong passphrase',
   'onboarding.showMasterPassword': 'Show master password',
   'onboarding.hideMasterPassword': 'Hide master password',
   'onboarding.confirmMasterPassword': 'Confirm Master Password',
   'onboarding.confirmMasterPasswordPlaceholder': 'Re-enter master password',
+  'onboarding.kdfAdvancedToggle': 'Protection level (advanced)',
+  'onboarding.kdfProfileLabel': 'Key Derivation Strength (Argon2id)',
+  'onboarding.kdfProfileHint':
+    'Higher levels make offline attacks even slower, but take a little longer to unlock on phones.',
   'onboarding.createSubmit': 'Create Encrypted Vault',
   'onboarding.createBusy': 'Deriving Argon2id keys...',
-  'onboarding.errorMinLength': 'Use a master password of at least 10 characters.',
+  'onboarding.errorMinLength': 'Use a master password of at least 12 characters.',
+  'onboarding.errorTrivialPattern':
+    'Avoid repeated characters or simple sequences like "123456" or "abcdef".',
+  'onboarding.errorTooWeak':
+    'This password is too easy to guess. Make it longer or mix words, letters, numbers, and symbols.',
+  'onboarding.weakRecommendedWarning':
+    'Acceptable, but a longer passphrase (Strong / 75+ bits) gives much better protection against AI-assisted attacks.',
   'onboarding.errorMismatch': 'Master passwords do not match.',
   'onboarding.errorCreateFailed': 'Failed to create vault.',
   'onboarding.driveDescription':
@@ -72,6 +93,12 @@ export const en = {
   'onboarding.errorMissingBackupPassword': 'Enter the master password used to encrypt this backup.',
   'onboarding.errorBackupRestoreFailed': 'Could not decrypt backup file.',
 
+  // Security KDF profiles
+  'security.kdfProfile.standard': 'Standard — 64 MiB, 3 iterations (Recommended for mobile & desktop)',
+  'security.kdfProfile.high': 'High — 128 MiB, 4 iterations (Stronger for desktop)',
+  'security.kdfProfile.maximum': 'Maximum — 256 MiB, 4 iterations (Best for powerful devices)',
+  'security.kdfProfile.custom': 'Custom',
+
   // Unlock
   'unlock.subtitle': 'Vault is locked',
   'unlock.pendingChangesNotice':
@@ -83,6 +110,9 @@ export const en = {
   'unlock.errorEmptyPassword': 'Enter your master password.',
   'unlock.errorUnlockFailed': 'Unable to unlock vault.',
   'unlock.cryptoFooter': 'Encrypted locally with Argon2id + AES-256-GCM',
+  'unlock.howItWorksBtn': 'How is my data protected?',
+  'unlock.howItWorksSummary':
+    'Your passwords are locked right on your device with your master password using modern Argon2id + AES-256 encryption—resistant to AI guessing and quantum computers. Nobody else can read them, not even Google.',
   'unlock.resetButton': 'Reset vault',
   'unlock.resetModalTitle': 'Reset Local Vault',
   'unlock.resetModalWarning':
@@ -456,6 +486,8 @@ export const en = {
   'settings.clipboardClearLabel': 'Clipboard Auto-Clear',
   'settings.seconds': '{count} seconds',
   'settings.changePasswordBtn': 'Change Master Password',
+  'settings.securityProfileLabel': 'Current Encryption Protection',
+  'settings.securityProfileValue': '{profile} ({memoryMiB} MiB, {iterations}x)',
   'settings.migrationTitle': 'Export & Import (.vault.json)',
   'settings.migrationSubtitle':
     'Create portable AES-256-GCM encrypted backups or migrate from another device offline.',
@@ -468,9 +500,13 @@ export const en = {
   'settings.currentPwLabel': 'Current Master Password',
   'settings.newPwLabel': 'New Master Password',
   'settings.confirmNewPwLabel': 'Confirm New Master Password',
-  'settings.changePwBusy': 'Re-wrapping vault key...',
+  'settings.kdfProfileSelectLabel': 'Protection Level (Argon2id)',
+  'settings.rotateDekLabel': 'Also rotate internal encryption key (DEK)',
+  'settings.rotateDekHint':
+    'Generates a brand-new 256-bit vault key and re-encrypts everything. Recommended if you suspect your previous password and an older backup were exposed.',
+  'settings.changePwBusy': 'Re-encrypting vault key...',
   'settings.changePwSubmit': 'Update Master Password',
-  'settings.errorPwMinLength': 'New master password must be at least 10 characters.',
+  'settings.errorPwMinLength': 'New master password must be at least 12 characters.',
   'settings.errorPwMismatch': 'New master passwords do not match.',
   'settings.errorPwFailed': 'Failed to change master password.',
   'settings.exportModalTitle': 'Export Encrypted Vault',
@@ -526,6 +562,7 @@ export const en = {
   'toast.folderDeleted': 'Folder deleted.',
   'toast.conflictResolved': 'Conflict resolved.',
   'toast.masterPwChanged': 'Master password changed successfully.',
+  'toast.masterPwAndKeyRotated': 'Master password and internal encryption key rotated successfully.',
   'toast.importedWithConflicts':
     'Imported with {count} conflict(s) flagged for review.',
   'toast.importedSuccess': 'Encrypted backup imported successfully.',

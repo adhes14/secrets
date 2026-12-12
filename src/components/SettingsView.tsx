@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { Download, KeyRound, ShieldAlert, Trash2, Upload } from 'lucide-react';
+import { Download, KeyRound, ShieldAlert, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import type { VaultImportPreview } from '../backup/vaultExportImport';
+import { detectKdfProfile, type KdfSecurityProfile } from '../crypto/kdf';
+import { validateMasterPassword } from '../generator/passwordGenerator';
 import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
 import type { ThemePreference } from '../types/vault';
@@ -11,6 +13,7 @@ export const SettingsView: React.FC = () => {
   const {
     appPrefs,
     vaultData,
+    currentKdf,
     updatePreferences,
     changePassword,
     exportVault,
@@ -22,11 +25,17 @@ export const SettingsView: React.FC = () => {
   } = useVault();
   const { t, translateError } = useI18n();
 
+  const detectedProfile = currentKdf ? detectKdfProfile(currentKdf) : 'standard';
+
   // Change master password modal state
   const [showChangePw, setShowChangePw] = useState(false);
   const [currentPw, setCurrentPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
+  const [selectedKdfProfile, setSelectedKdfProfile] = useState<KdfSecurityProfile>(
+    detectedProfile === 'custom' ? 'standard' : detectedProfile
+  );
+  const [rotateDek, setRotateDek] = useState(false);
   const [pwBusy, setPwBusy] = useState(false);
   const [pwError, setPwError] = useState<string | null>(null);
 
@@ -52,12 +61,30 @@ export const SettingsView: React.FC = () => {
 
   const trashedCount = vaultData?.entries.filter((e) => Boolean(e.deletedAt)).length ?? 0;
   const confirmWord = t('unlock.resetConfirmWord');
+  const newPwValidation = newPw ? validateMasterPassword(newPw) : null;
+
+  const openChangePasswordModal = () => {
+    setPwError(null);
+    setCurrentPw('');
+    setNewPw('');
+    setConfirmPw('');
+    setRotateDek(false);
+    setSelectedKdfProfile(detectedProfile === 'custom' ? 'standard' : detectedProfile);
+    setShowChangePw(true);
+  };
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPwError(null);
-    if (newPw.length < 10) {
-      setPwError(t('settings.errorPwMinLength'));
+    const validation = validateMasterPassword(newPw);
+    if (!validation.valid) {
+      if (validation.error === 'TOO_SHORT') {
+        setPwError(t('settings.errorPwMinLength'));
+      } else if (validation.error === 'TRIVIAL_PATTERN') {
+        setPwError(t('onboarding.errorTrivialPattern'));
+      } else {
+        setPwError(t('onboarding.errorTooWeak'));
+      }
       return;
     }
     if (newPw !== confirmPw) {
@@ -66,11 +93,15 @@ export const SettingsView: React.FC = () => {
     }
     setPwBusy(true);
     try {
-      await changePassword(currentPw, newPw);
+      await changePassword(currentPw, newPw, {
+        kdfProfile: selectedKdfProfile,
+        rotateDek,
+      });
       setShowChangePw(false);
       setCurrentPw('');
       setNewPw('');
       setConfirmPw('');
+      setRotateDek(false);
     } catch (err) {
       setPwError(translateError(err, 'settings.errorPwFailed'));
     } finally {
@@ -211,12 +242,26 @@ export const SettingsView: React.FC = () => {
           </div>
         </div>
 
+        {currentKdf && (
+          <div className="callout">
+            <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: 2, color: 'var(--accent)' }} />
+            <span>
+              <strong>{t('settings.securityProfileLabel')}:</strong>{' '}
+              {t('settings.securityProfileValue', {
+                profile: t(`security.kdfProfile.${detectedProfile}` as const),
+                memoryMiB: Math.round(currentKdf.memoryKiB / 1024),
+                iterations: currentKdf.iterations,
+              })}
+            </span>
+          </div>
+        )}
+
         <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
           <button
             type="button"
             id="open-change-password-btn"
             className="btn"
-            onClick={() => setShowChangePw(true)}
+            onClick={openChangePasswordModal}
           >
             <KeyRound size={15} />
             {t('settings.changePasswordBtn')}
@@ -336,6 +381,9 @@ export const SettingsView: React.FC = () => {
                 required
               />
               <StrengthMeter password={newPw} />
+              {newPwValidation?.warning === 'BELOW_RECOMMENDED' && (
+                <p className="field-hint-warning">{t('onboarding.weakRecommendedWarning')}</p>
+              )}
             </div>
             <div className="field-group">
               <label className="field-label" htmlFor="confirm-new-master-pw">
@@ -349,6 +397,43 @@ export const SettingsView: React.FC = () => {
                 onChange={(e) => setConfirmPw(e.target.value)}
                 required
               />
+            </div>
+            <div className="field-group">
+              <label className="field-label" htmlFor="settings-kdf-profile">
+                {t('settings.kdfProfileSelectLabel')}
+              </label>
+              <select
+                id="settings-kdf-profile"
+                className="select"
+                value={selectedKdfProfile}
+                onChange={(e) => setSelectedKdfProfile(e.target.value as KdfSecurityProfile)}
+              >
+                <option value="standard">{t('security.kdfProfile.standard')}</option>
+                <option value="high">{t('security.kdfProfile.high')}</option>
+                <option value="maximum">{t('security.kdfProfile.maximum')}</option>
+              </select>
+            </div>
+            <div className="field-group">
+              <label
+                htmlFor="settings-rotate-dek-checkbox"
+                style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer', fontSize: 13 }}
+              >
+                <input
+                  id="settings-rotate-dek-checkbox"
+                  type="checkbox"
+                  checked={rotateDek}
+                  onChange={(e) => setRotateDek(e.target.checked)}
+                  style={{ marginTop: 3 }}
+                />
+                <span>
+                  <strong style={{ display: 'block', fontWeight: 600 }}>
+                    {t('settings.rotateDekLabel')}
+                  </strong>
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    {t('settings.rotateDekHint')}
+                  </span>
+                </span>
+              </label>
             </div>
             <div className="modal-footer">
               <button type="button" className="btn" onClick={() => setShowChangePw(false)}>

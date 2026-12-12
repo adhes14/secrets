@@ -31,6 +31,16 @@ export const it: TranslationDict = {
 
   // Onboarding
   'onboarding.subtitle': 'Cassaforte password offline a conoscenza zero con sincronizzazione Google Drive',
+  'onboarding.aboutTitle': "Cos'è Secrets e quanto è sicuro?",
+  'onboarding.aboutItem1Title': 'La tua cassaforte privata, senza server né abbonamenti',
+  'onboarding.aboutItem1Body':
+    'Salva password e note private direttamente sul tuo dispositivo. Funziona offline e può sincronizzarsi facoltativamente con il tuo Google Drive.',
+  'onboarding.aboutItem2Title': 'Solo tu hai la chiave',
+  'onboarding.aboutItem2Body':
+    'Tutto viene chiuso a chiave sul tuo dispositivo con la tua password principale prima di essere salvato o sincronizzato. Nemmeno Google o gli autori dell’app possono leggerlo.',
+  'onboarding.aboutItem3Title': 'Protezione pronta per il futuro',
+  'onboarding.aboutItem3Body':
+    'Usa crittografia moderna (Argon2id + AES-256) progettata per resistere agli attacchi con IA e ai computer quantistici: scegli solo una buona password principale.',
   'onboarding.tabsAriaLabel': 'Opzioni di configurazione della cassaforte',
   'onboarding.tabCreate': 'Crea cassaforte',
   'onboarding.tabDrive': 'Google Drive',
@@ -38,14 +48,25 @@ export const it: TranslationDict = {
   'onboarding.zeroKnowledgeWarning':
     'La tua password principale non viene mai memorizzata né trasmessa. Se la perdi, la cassaforte crittografata non potrà essere recuperata.',
   'onboarding.masterPassword': 'Password principale',
-  'onboarding.masterPasswordPlaceholder': 'Minimo 10 caratteri',
+  'onboarding.masterPasswordPlaceholder': 'Minimo 12 caratteri (o una passphrase)',
+  'onboarding.suggestPassphraseBtn': 'Suggerisci frase sicura',
   'onboarding.showMasterPassword': 'Mostra password principale',
   'onboarding.hideMasterPassword': 'Nascondi password principale',
   'onboarding.confirmMasterPassword': 'Conferma password principale',
   'onboarding.confirmMasterPasswordPlaceholder': 'Reinserisci la password principale',
+  'onboarding.kdfAdvancedToggle': 'Livello di protezione (avanzato)',
+  'onboarding.kdfProfileLabel': 'Forza di derivazione chiave (Argon2id)',
+  'onboarding.kdfProfileHint':
+    'Livelli più alti rallentano ancora di più gli attacchi offline, ma richiedono un po’ più di tempo per sbloccare su telefono.',
   'onboarding.createSubmit': 'Crea cassaforte crittografata',
   'onboarding.createBusy': 'Derivazione delle chiavi Argon2id...',
-  'onboarding.errorMinLength': 'Usa una password principale di almeno 10 caratteri.',
+  'onboarding.errorMinLength': 'Usa una password principale di almeno 12 caratteri.',
+  'onboarding.errorTrivialPattern':
+    'Evita caratteri ripetuti o sequenze semplici come "123456" o "abcdef".',
+  'onboarding.errorTooWeak':
+    'Questa password è troppo facile da indovinare. Rendila più lunga o combina parole, lettere, numeri e simboli.',
+  'onboarding.weakRecommendedWarning':
+    'Accettabile, ma una frase più lunga (Forte / 75+ bit) offre una protezione molto migliore contro attacchi assistiti da IA.',
   'onboarding.errorMismatch': 'Le password principali non corrispondono.',
   'onboarding.errorCreateFailed': 'Impossibile creare la cassaforte.',
   'onboarding.driveDescription':
@@ -74,6 +95,12 @@ export const it: TranslationDict = {
   'onboarding.errorMissingBackupPassword': 'Inserisci la password principale usata per crittografare questo backup.',
   'onboarding.errorBackupRestoreFailed': 'Impossibile decifrare il file di backup.',
 
+  // Security KDF profiles
+  'security.kdfProfile.standard': 'Standard — 64 MiB, 3 iterazioni (Consigliato per mobile e PC)',
+  'security.kdfProfile.high': 'Alto — 128 MiB, 4 iterazioni (Più forte per PC)',
+  'security.kdfProfile.maximum': 'Massimo — 256 MiB, 4 iterazioni (Ideale per dispositivi potenti)',
+  'security.kdfProfile.custom': 'Personalizzato',
+
   // Unlock
   'unlock.subtitle': 'La cassaforte è bloccata',
   'unlock.pendingChangesNotice':
@@ -85,6 +112,9 @@ export const it: TranslationDict = {
   'unlock.errorEmptyPassword': 'Inserisci la tua password principale.',
   'unlock.errorUnlockFailed': 'Impossibile sbloccare la cassaforte.',
   'unlock.cryptoFooter': 'Crittografata localmente con Argon2id + AES-256-GCM',
+  'unlock.howItWorksBtn': 'Come sono protetti i tuoi dati?',
+  'unlock.howItWorksSummary':
+    'Le tue password sono cifrate sul tuo dispositivo con la password principale usando Argon2id + AES-256, uno standard moderno resistente agli attacchi con IA e computer quantistici. Nessun altro può leggerle, nemmeno Google.',
   'unlock.resetButton': 'Reimposta cassaforte',
   'unlock.resetModalTitle': 'Reimposta cassaforte locale',
   'unlock.resetModalWarning':
@@ -458,6 +488,8 @@ export const it: TranslationDict = {
   'settings.clipboardClearLabel': 'Pulizia automatica appunti',
   'settings.seconds': '{count} secondi',
   'settings.changePasswordBtn': 'Cambia password principale',
+  'settings.securityProfileLabel': 'Protezione crittografica attuale',
+  'settings.securityProfileValue': '{profile} ({memoryMiB} MiB, {iterations}x)',
   'settings.migrationTitle': 'Esporta e importa (.vault.json)',
   'settings.migrationSubtitle':
     'Crea backup portatili crittografati AES-256-GCM o migra da un altro dispositivo offline.',
@@ -470,9 +502,13 @@ export const it: TranslationDict = {
   'settings.currentPwLabel': 'Password principale attuale',
   'settings.newPwLabel': 'Nuova password principale',
   'settings.confirmNewPwLabel': 'Conferma nuova password principale',
+  'settings.kdfProfileSelectLabel': 'Livello di protezione (Argon2id)',
+  'settings.rotateDekLabel': 'Ruota anche la chiave interna di crittografia (DEK)',
+  'settings.rotateDekHint':
+    'Genera una nuova chiave interna da 256 bit e ricifra tutto. Consigliato se sospetti che la password precedente e un vecchio backup siano stati esposti.',
   'settings.changePwBusy': 'Ri-cifratura chiave cassaforte...',
   'settings.changePwSubmit': 'Aggiorna password principale',
-  'settings.errorPwMinLength': 'La nuova password principale deve avere almeno 10 caratteri.',
+  'settings.errorPwMinLength': 'La nuova password principale deve avere almeno 12 caratteri.',
   'settings.errorPwMismatch': 'Le nuove password principali non corrispondono.',
   'settings.errorPwFailed': 'Impossibile cambiare la password principale.',
   'settings.exportModalTitle': 'Esporta cassaforte crittografata',
@@ -528,6 +564,7 @@ export const it: TranslationDict = {
   'toast.folderDeleted': 'Cartella eliminata.',
   'toast.conflictResolved': 'Conflitto risolto.',
   'toast.masterPwChanged': 'Password principale aggiornata con successo.',
+  'toast.masterPwAndKeyRotated': 'Password principale e chiave interna di crittografia ruotate con successo.',
   'toast.importedWithConflicts':
     'Importato con {count} conflitto/i segnalato/i per la revisione.',
   'toast.importedSuccess': 'Backup crittografato importato con successo.',

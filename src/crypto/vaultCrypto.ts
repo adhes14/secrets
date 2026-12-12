@@ -339,19 +339,25 @@ export async function verifyMasterPassword(
   }
 }
 
+export interface ChangeMasterPasswordOptions {
+  rotateDek?: boolean;
+}
+
 export async function changeMasterPassword(
   envelope: VaultEnvelope,
   currentPassword: string,
   newPassword: string,
-  kdfOverrides?: Partial<Omit<KdfParams, 'salt' | 'algorithm'>>
+  kdfOverrides?: Partial<Omit<KdfParams, 'salt' | 'algorithm'>>,
+  options?: ChangeMasterPasswordOptions
 ): Promise<{ envelope: VaultEnvelope; session: UnlockedVaultSession; data: VaultData }> {
   assertValidEnvelopeStructure(envelope);
   const currentKek = await deriveKek(currentPassword, envelope.kdf);
-  const rawDek = await unwrapRawDek(envelope, currentKek);
+  const currentRawDek = await unwrapRawDek(envelope, currentKek);
+  let nextRawDek: Uint8Array | null = null;
 
   try {
-    const dek = await importDek(rawDek);
-    const data = await decryptPayload(dek, envelope);
+    const currentDek = await importDek(currentRawDek);
+    const data = await decryptPayload(currentDek, envelope);
 
     const newKdf = createKdfParams(kdfOverrides);
     const newHeader: VaultEnvelopeHeader = {
@@ -362,8 +368,17 @@ export async function changeMasterPassword(
     };
 
     const newKek = await deriveKek(newPassword, newKdf);
-    const newKeyWrap = await wrapRawDek(newKek, rawDek, newHeader);
-    const newEnvelope = await encryptPayload(dek, newHeader, newKeyWrap, data);
+    let activeRawDek = currentRawDek;
+    let activeDek = currentDek;
+
+    if (options?.rotateDek) {
+      nextRawDek = randomBytes(32);
+      activeRawDek = nextRawDek;
+      activeDek = await importDek(nextRawDek);
+    }
+
+    const newKeyWrap = await wrapRawDek(newKek, activeRawDek, newHeader);
+    const newEnvelope = await encryptPayload(activeDek, newHeader, newKeyWrap, data);
 
     return {
       envelope: newEnvelope,
@@ -371,11 +386,14 @@ export async function changeMasterPassword(
         vaultId: envelope.vaultId,
         kdf: newKdf,
         keyWrap: newKeyWrap,
-        dek,
+        dek: activeDek,
       },
       data,
     };
   } finally {
-    zeroBytes(rawDek);
+    zeroBytes(currentRawDek);
+    if (nextRawDek) {
+      zeroBytes(nextRawDek);
+    }
   }
 }

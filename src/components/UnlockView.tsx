@@ -1,5 +1,16 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Eye, EyeOff, Lock, Trash2, Wifi, WifiOff } from 'lucide-react';
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  EyeOff,
+  Lock,
+  ShieldCheck,
+  Trash2,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
 import { LanguageSelector } from './LanguageSelector';
@@ -12,6 +23,7 @@ export const UnlockView: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showHowItWorks, setShowHowItWorks] = useState(false);
 
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetConfirmText, setResetConfirmText] = useState('');
@@ -115,6 +127,25 @@ export const UnlockView: React.FC = () => {
             {busy ? t('unlock.busy') : t('unlock.submit')}
           </button>
         </form>
+
+        <div className="unlock-how-it-works">
+          <button
+            type="button"
+            id="unlock-how-it-works-btn"
+            className="btn btn-ghost btn-sm"
+            aria-expanded={showHowItWorks}
+            onClick={() => setShowHowItWorks((v) => !v)}
+          >
+            <ShieldCheck size={14} />
+            <span>{t('unlock.howItWorksBtn')}</span>
+            {showHowItWorks ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </button>
+          {showHowItWorks && (
+            <div className="callout callout-accent" style={{ marginTop: 8 }}>
+              <span>{t('unlock.howItWorksSummary')}</span>
+            </div>
+          )}
+        </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
