@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="vaultBg" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#134e4a" />
+      <stop offset="100%" stop-color="#0f766e" />
+    </linearGradient>
+    <linearGradient id="shieldFace" x1="256" y1="88" x2="256" y2="424" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f0fdfa" />
+      <stop offset="100%" stop-color="#ccfbf1" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#vaultBg)" />
+  <path
+    d="M256 84L394 136V248C394 338 335 404 256 432C177 404 118 338 118 248V136L256 84Z"
+    fill="url(#shieldFace)"
+  />
+  <circle cx="256" cy="228" r="36" fill="#0f766e" />
+  <path d="M238 246H274L284 328H228L238 246Z" fill="#0f766e" />
+</svg>

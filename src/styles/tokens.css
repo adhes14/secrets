@@ -1,0 +1,89 @@
+:root {
+  color-scheme: light;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+
+  /* Light Theme Palette: warm Swiss slate + deep emerald trust accent */
+  --bg-app: hsl(210, 20%, 97%);
+  --bg-surface: hsl(0, 0%, 100%);
+  --bg-subtle: hsl(210, 18%, 94%);
+  --bg-hover: hsl(210, 18%, 91%);
+  --bg-active: hsl(162, 42%, 93%);
+
+  --border-subtle: hsl(214, 18%, 88%);
+  --border-strong: hsl(214, 18%, 78%);
+
+  --text-primary: hsl(215, 28%, 14%);
+  --text-secondary: hsl(215, 14%, 42%);
+  --text-muted: hsl(215, 12%, 56%);
+
+  --accent: hsl(168, 72%, 28%);
+  --accent-hover: hsl(168, 74%, 23%);
+  --accent-text: hsl(0, 0%, 100%);
+  --accent-soft: hsl(168, 50%, 92%);
+
+  --warning: hsl(34, 88%, 42%);
+  --warning-soft: hsl(38, 92%, 93%);
+  --warning-text: hsl(32, 85%, 24%);
+
+  --danger: hsl(354, 68%, 48%);
+  --danger-hover: hsl(354, 72%, 41%);
+  --danger-soft: hsl(354, 78%, 94%);
+  --danger-text: hsl(354, 68%, 34%);
+
+  --success: hsl(156, 66%, 32%);
+  --success-soft: hsl(156, 56%, 92%);
+
+  --shadow-sm: 0 1px 2px hsla(215, 28%, 12%, 0.05);
+  --shadow-md: 0 8px 24px hsla(215, 28%, 12%, 0.08);
+  --shadow-lg: 0 18px 42px hsla(215, 28%, 12%, 0.14);
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-full: 9999px;
+
+  --focus-ring: 0 0 0 3px hsla(168, 72%, 28%, 0.25);
+  --transition-fast: 140ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Dark Theme Palette: deep warm charcoal + clean emerald accent (zero purple/neon) */
+  --bg-app: hsl(216, 16%, 9%);
+  --bg-surface: hsl(216, 15%, 13%);
+  --bg-subtle: hsl(216, 14%, 17%);
+  --bg-hover: hsl(216, 14%, 21%);
+  --bg-active: hsla(166, 52%, 38%, 0.18);
+
+  --border-subtle: hsl(216, 12%, 22%);
+  --border-strong: hsl(216, 12%, 31%);
+
+  --text-primary: hsl(210, 20%, 94%);
+  --text-secondary: hsl(215, 14%, 68%);
+  --text-muted: hsl(215, 10%, 50%);
+
+  --accent: hsl(166, 56%, 44%);
+  --accent-hover: hsl(166, 58%, 50%);
+  --accent-text: hsl(216, 20%, 8%);
+  --accent-soft: hsla(166, 52%, 40%, 0.16);
+
+  --warning: hsl(38, 86%, 56%);
+  --warning-soft: hsla(38, 86%, 52%, 0.16);
+  --warning-text: hsl(38, 90%, 72%);
+
+  --danger: hsl(354, 72%, 58%);
+  --danger-hover: hsl(354, 76%, 64%);
+  --danger-soft: hsla(354, 70%, 52%, 0.16);
+  --danger-text: hsl(354, 84%, 76%);
+
+  --success: hsl(156, 58%, 48%);
+  --success-soft: hsla(156, 56%, 44%, 0.16);
+
+  --shadow-sm: 0 1px 2px hsla(0, 0%, 0%, 0.28);
+  --shadow-md: 0 10px 28px hsla(0, 0%, 0%, 0.36);
+  --shadow-lg: 0 20px 48px hsla(0, 0%, 0%, 0.52);
+
+  --focus-ring: 0 0 0 3px hsla(166, 56%, 44%, 0.32);
+}

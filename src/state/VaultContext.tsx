@@ -1,0 +1,985 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  applyVaultImport,
+  exportEncryptedVault,
+  parseVaultEnvelopeJson,
+  previewEncryptedImport,
+  type VaultImportPreview,
+} from '../backup/vaultExportImport';
+import {
+  changeMasterPassword,
+  createVaultEnvelope,
+  encryptVaultData,
+  unlockVaultEnvelope,
+  type UnlockedVaultSession,
+} from '../crypto/vaultCrypto';
+import { createInitialSyncMeta, defaultVaultStorage } from '../storage/db';
+import { googleDriveAuth } from '../sync/googleAuth';
+import { GoogleDriveClient } from '../sync/googleDriveClient';
+import {
+  resolveConflictKeepBoth,
+  resolveConflictKeepMain,
+  resolveConflictUseCopy,
+} from '../sync/mergeEngine';
+import { isDailySyncDue, SyncManager } from '../sync/syncManager';
+import type { DriveFileMeta, SyncMeta, SyncStatus } from '../types/sync';
+import {
+  createEmptyVaultData,
+  DEFAULT_APP_PREFERENCES,
+  type AppPreferences,
+  type LoginEntry,
+  type NoteEntry,
+  type VaultData,
+  type VaultEnvelope,
+  type VaultEntry,
+} from '../types/vault';
+
+export type VaultLifecycle = 'loading' | 'onboarding' | 'locked' | 'unlocked';
+
+export interface ToastMessage {
+  id: string;
+  kind: 'info' | 'success' | 'warning' | 'error';
+  text: string;
+}
+
+export interface VaultMismatchPrompt {
+  remoteEnvelope: VaultEnvelope;
+  remoteMeta: DriveFileMeta;
+}
+
+export type NewLoginInput = {
+  type: 'login';
+  title: string;
+  username: string;
+  password: string;
+  urls: string[];
+  notes: string;
+  folderId: string | null;
+  tags: string[];
+  favorite: boolean;
+};
+
+export type NewNoteInput = {
+  type: 'note';
+  title: string;
+  content: string;
+  folderId: string | null;
+  tags: string[];
+  favorite: boolean;
+};
+
+export type NewEntryInput = NewLoginInput | NewNoteInput;
+
+interface VaultContextValue {
+  lifecycle: VaultLifecycle;
+  vaultData: VaultData | null;
+  syncMeta: SyncMeta;
+  syncStatus: SyncStatus;
+  appPrefs: AppPreferences;
+  effectiveClientId: string;
+  isOnline: boolean;
+  driveAuthenticated: boolean;
+  vaultMismatch: VaultMismatchPrompt | null;
+  toasts: ToastMessage[];
+  clipboardCountdown: number;
+  clipboardLabel: string | null;
+
+  notify: (text: string, kind?: ToastMessage['kind']) => void;
+  dismissToast: (id: string) => void;
+  copySecret: (value: string, label: string, sensitive?: boolean) => Promise<void>;
+  clearClipboardNow: () => Promise<void>;
+
+  createNewVault: (masterPassword: string) => Promise<void>;
+  unlockVault: (masterPassword: string) => Promise<void>;
+  lockVault: () => void;
+  restoreFromEncryptedBackup: (rawJson: string, password: string) => Promise<void>;
+  restoreFromDriveOnOnboarding: (clientIdInput: string, masterPassword: string) => Promise<void>;
+  resetLocalVault: () => Promise<void>;
+
+  createEntry: (input: NewEntryInput) => Promise<VaultEntry>;
+  updateEntry: (entry: VaultEntry) => Promise<void>;
+  softDeleteEntry: (entryId: string) => Promise<void>;
+  restoreEntry: (entryId: string) => Promise<void>;
+  permanentlyDeleteEntry: (entryId: string) => Promise<void>;
+  emptyTrash: () => Promise<void>;
+
+  createFolder: (name: string) => Promise<void>;
+  renameFolder: (folderId: string, name: string) => Promise<void>;
+  deleteFolder: (folderId: string) => Promise<void>;
+
+  resolveConflict: (conflictCopyId: string, resolution: 'keep-main' | 'use-copy' | 'keep-both') => Promise<void>;
+
+  updatePreferences: (patch: Partial<AppPreferences>) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  exportVault: (masterPassword: string) => Promise<{ json: string; filename: string }>;
+  previewImport: (rawJson: string, importPassword: string) => Promise<VaultImportPreview>;
+  commitImport: (importedData: VaultData, mode: 'merge' | 'replace') => Promise<void>;
+
+  connectGoogleDrive: (interactive?: boolean) => Promise<boolean>;
+  disconnectGoogleDrive: () => Promise<void>;
+  syncNow: () => Promise<void>;
+  resolveVaultMismatchAdopt: (remotePassword: string) => Promise<void>;
+  resolveVaultMismatchMerge: (remotePassword: string) => Promise<void>;
+  dismissVaultMismatch: () => void;
+  listDriveDailyBackups: () => Promise<DriveFileMeta[]>;
+  restoreDriveDailyBackup: (
+    fileId: string,
+    backupPassword: string,
+    mode: 'merge' | 'replace'
+  ) => Promise<void>;
+}
+
+const VaultContext = createContext<VaultContextValue | null>(null);
+
+const ENV_GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '';
+
+export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [lifecycle, setLifecycle] = useState<VaultLifecycle>('loading');
+  const [vaultData, setVaultData] = useState<VaultData | null>(null);
+  const [syncMeta, setSyncMeta] = useState<SyncMeta>(createInitialSyncMeta);
+  const [appPrefs, setAppPrefs] = useState<AppPreferences>(DEFAULT_APP_PREFERENCES);
+  const [isOnline, setIsOnline] = useState<boolean>(
+    typeof navigator === 'undefined' ? true : navigator.onLine !== false
+  );
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [driveAuthenticated, setDriveAuthenticated] = useState(false);
+  const [vaultMismatch, setVaultMismatch] = useState<VaultMismatchPrompt | null>(null);
+
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [clipboardCountdown, setClipboardCountdown] = useState(0);
+  const [clipboardLabel, setClipboardLabel] = useState<string | null>(null);
+
+  const sessionRef = useRef<UnlockedVaultSession | null>(null);
+  const vaultDataRef = useRef<VaultData | null>(null);
+  const lastActivityRef = useRef<number>(Date.now());
+  const debounceSyncTimerRef = useRef<number | null>(null);
+  const clipboardTimerRef = useRef<number | null>(null);
+
+  const driveClient = useMemo(() => new GoogleDriveClient(googleDriveAuth), []);
+  const syncManager = useMemo(() => new SyncManager(defaultVaultStorage, driveClient), [driveClient]);
+
+  useEffect(() => {
+    vaultDataRef.current = vaultData;
+  }, [vaultData]);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const notify = useCallback(
+    (text: string, kind: ToastMessage['kind'] = 'info') => {
+      const id = globalThis.crypto.randomUUID();
+      setToasts((prev) => [...prev.slice(-3), { id, kind, text }]);
+      window.setTimeout(() => dismissToast(id), 4500);
+    },
+    [dismissToast]
+  );
+
+  // Theme application
+  useEffect(() => {
+    const root = document.documentElement;
+    if (appPrefs.theme === 'system') {
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      root.setAttribute('data-theme', prefersDark ? 'dark' : 'light');
+      const media = window.matchMedia('(prefers-color-scheme: dark)');
+      const handler = (e: MediaQueryListEvent) => {
+        root.setAttribute('data-theme', e.matches ? 'dark' : 'light');
+      };
+      media.addEventListener('change', handler);
+      return () => media.removeEventListener('change', handler);
+    }
+    root.setAttribute('data-theme', appPrefs.theme);
+    return undefined;
+  }, [appPrefs.theme]);
+
+  // Initial load from IndexedDB
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const [hasVault, meta, prefs] = await Promise.all([
+        defaultVaultStorage.hasLocalVault(),
+        defaultVaultStorage.getSyncMeta(),
+        defaultVaultStorage.getAppPrefs(),
+      ]);
+      if (!active) return;
+      setSyncMeta(meta);
+      setAppPrefs(prefs);
+      setLifecycle(hasVault ? 'locked' : 'onboarding');
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Online / offline status listeners
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  const clearClipboardNow = useCallback(async () => {
+    if (clipboardTimerRef.current !== null) {
+      window.clearInterval(clipboardTimerRef.current);
+      clipboardTimerRef.current = null;
+    }
+    setClipboardCountdown(0);
+    setClipboardLabel(null);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText('');
+      }
+    } catch {
+      // Clipboard write may fail if tab lacks focus; countdown still resets cleanly.
+    }
+  }, []);
+
+  const copySecret = useCallback(
+    async (value: string, label: string, sensitive = true) => {
+      try {
+        await navigator.clipboard.writeText(value);
+      } catch {
+        notify('Could not write to clipboard. Check browser permissions.', 'error');
+        return;
+      }
+
+      if (!sensitive) {
+        notify(`${label} copied to clipboard.`, 'success');
+        return;
+      }
+
+      if (clipboardTimerRef.current !== null) {
+        window.clearInterval(clipboardTimerRef.current);
+        clipboardTimerRef.current = null;
+      }
+
+      const seconds = Math.max(5, appPrefs.clipboardClearSeconds);
+      setClipboardLabel(label);
+      setClipboardCountdown(seconds);
+      notify(`${label} copied. Clipboard clears in ${seconds}s.`, 'success');
+
+      clipboardTimerRef.current = window.setInterval(() => {
+        setClipboardCountdown((prev) => {
+          if (prev <= 1) {
+            void clearClipboardNow();
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    },
+    [appPrefs.clipboardClearSeconds, clearClipboardNow, notify]
+  );
+
+  const lockVault = useCallback(() => {
+    if (debounceSyncTimerRef.current !== null) {
+      window.clearTimeout(debounceSyncTimerRef.current);
+      debounceSyncTimerRef.current = null;
+    }
+    sessionRef.current = null;
+    vaultDataRef.current = null;
+    setVaultData(null);
+    setVaultMismatch(null);
+    setLifecycle('locked');
+  }, []);
+
+  // Inactivity auto-lock + visibilitychange lock check for mobile backgrounding
+  useEffect(() => {
+    if (lifecycle !== 'unlocked') return undefined;
+
+    const autoLockMs = Math.max(1, appPrefs.autoLockMinutes) * 60_000;
+    lastActivityRef.current = Date.now();
+
+    const bumpActivity = () => {
+      lastActivityRef.current = Date.now();
+    };
+
+    const checkTimeout = () => {
+      if (Date.now() - lastActivityRef.current >= autoLockMs) {
+        lockVault();
+        notify('Vault locked due to inactivity.', 'info');
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkTimeout();
+      }
+    };
+
+    const events = ['pointerdown', 'keydown', 'touchstart', 'scroll'] as const;
+    events.forEach((evt) => window.addEventListener(evt, bumpActivity, { passive: true }));
+    document.addEventListener('visibilitychange', onVisibility);
+    const interval = window.setInterval(checkTimeout, 10_000);
+
+    return () => {
+      events.forEach((evt) => window.removeEventListener(evt, bumpActivity));
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(interval);
+    };
+  }, [appPrefs.autoLockMinutes, lifecycle, lockVault, notify]);
+
+  const effectiveClientId = useMemo(
+    () => (appPrefs.googleClientId || ENV_GOOGLE_CLIENT_ID).trim(),
+    [appPrefs.googleClientId]
+  );
+
+  const syncNow = useCallback(async () => {
+    const session = sessionRef.current;
+    const currentData = vaultDataRef.current;
+    if (!session || !currentData) return;
+
+    setIsSyncing(true);
+    try {
+      const outcome = await syncManager.syncNow(session, currentData);
+      setDriveAuthenticated(googleDriveAuth.isAuthenticated());
+      setSyncMeta(outcome.syncMeta);
+
+      if (outcome.status === 'synced') {
+        setVaultData(outcome.vaultData);
+        vaultDataRef.current = outcome.vaultData;
+        if (outcome.mergeSummary && outcome.mergeSummary.conflictsCreated > 0) {
+          notify(
+            `Synced with ${outcome.mergeSummary.conflictsCreated} conflict(s) detected. Review in Conflicts.`,
+            'warning'
+          );
+        } else {
+          notify('Vault synced with Google Drive.', 'success');
+        }
+      } else if (outcome.status === 'queued_offline') {
+        notify('Offline: changes queued for sync when internet returns.', 'info');
+      } else if (outcome.status === 'needs_reauth') {
+        notify(outcome.message, 'warning');
+      } else if (outcome.status === 'vault_mismatch') {
+        setVaultMismatch({
+          remoteEnvelope: outcome.remoteEnvelope,
+          remoteMeta: outcome.remoteMeta,
+        });
+        notify('A different vault exists in Google Drive. Choose how to proceed.', 'warning');
+      } else if (outcome.status === 'error') {
+        notify(outcome.message, 'error');
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [notify, syncManager]);
+
+  // Drain pending offline changes automatically when browser comes back online
+  useEffect(() => {
+    if (
+      lifecycle === 'unlocked' &&
+      isOnline &&
+      syncMeta.driveConnected &&
+      googleDriveAuth.isAuthenticated() &&
+      (syncMeta.pendingChanges || isDailySyncDue(syncMeta))
+    ) {
+      void syncNow();
+    }
+  }, [isOnline, lifecycle, syncMeta, syncNow]);
+
+  const persistMutation = useCallback(
+    async (nextData: VaultData) => {
+      const session = sessionRef.current;
+      if (!session) throw new Error('Vault is locked.');
+
+      const stamped: VaultData = {
+        ...nextData,
+        updatedAt: new Date().toISOString(),
+      };
+      const envelope = await encryptVaultData(session, stamped);
+      await defaultVaultStorage.saveCurrentEnvelope(envelope);
+      const updatedMeta = await syncManager.markLocalChange();
+
+      setVaultData(stamped);
+      vaultDataRef.current = stamped;
+      setSyncMeta(updatedMeta);
+
+      if (updatedMeta.driveConnected && isOnline && googleDriveAuth.isAuthenticated()) {
+        if (debounceSyncTimerRef.current !== null) {
+          window.clearTimeout(debounceSyncTimerRef.current);
+        }
+        debounceSyncTimerRef.current = window.setTimeout(() => {
+          void syncNow();
+        }, 4000);
+      }
+    },
+    [isOnline, syncManager, syncNow]
+  );
+
+  const createNewVault = useCallback(async (masterPassword: string) => {
+    const initialData = createEmptyVaultData();
+    const { envelope, session } = await createVaultEnvelope(masterPassword, initialData);
+    await defaultVaultStorage.saveCurrentEnvelope(envelope);
+    await defaultVaultStorage.saveBaseEnvelope(null);
+    const meta = await defaultVaultStorage.getSyncMeta();
+
+    sessionRef.current = session;
+    vaultDataRef.current = initialData;
+    setVaultData(initialData);
+    setSyncMeta(meta);
+    setLifecycle('unlocked');
+  }, []);
+
+  const unlockVault = useCallback(
+    async (masterPassword: string) => {
+      const envelope = await defaultVaultStorage.getCurrentEnvelope();
+      if (!envelope) {
+        setLifecycle('onboarding');
+        throw new Error('No local vault found.');
+      }
+
+      const { data, session } = await unlockVaultEnvelope(envelope, masterPassword);
+      const meta = await defaultVaultStorage.getSyncMeta();
+      sessionRef.current = session;
+      vaultDataRef.current = data;
+      setVaultData(data);
+      setSyncMeta(meta);
+      setLifecycle('unlocked');
+
+      if (
+        meta.driveConnected &&
+        navigator.onLine &&
+        googleDriveAuth.isAuthenticated() &&
+        (meta.pendingChanges || isDailySyncDue(meta))
+      ) {
+        window.setTimeout(() => {
+          void syncNow();
+        }, 300);
+      }
+    },
+    [syncNow]
+  );
+
+  const restoreFromEncryptedBackup = useCallback(async (rawJson: string, password: string) => {
+    const preview = await previewEncryptedImport(rawJson, password);
+    const { envelope, session } = await createVaultEnvelope(password, preview.data);
+    await defaultVaultStorage.saveCurrentEnvelope(envelope);
+    await defaultVaultStorage.saveBaseEnvelope(null);
+    const meta = await defaultVaultStorage.getSyncMeta();
+
+    sessionRef.current = session;
+    vaultDataRef.current = preview.data;
+    setVaultData(preview.data);
+    setSyncMeta(meta);
+    setLifecycle('unlocked');
+  }, []);
+
+  const restoreFromDriveOnOnboarding = useCallback(
+    async (clientIdInput: string, masterPassword: string) => {
+      const clientId = (clientIdInput || effectiveClientId).trim();
+      await googleDriveAuth.requestAccessToken(clientId, true);
+      setDriveAuthenticated(true);
+
+      if (clientId && clientId !== appPrefs.googleClientId) {
+        const nextPrefs = { ...appPrefs, googleClientId: clientId };
+        await defaultVaultStorage.saveAppPrefs(nextPrefs);
+        setAppPrefs(nextPrefs);
+      }
+
+      const remoteMeta = await driveClient.getVaultFileMeta();
+      if (!remoteMeta) {
+        throw new Error('No Secrets vault was found in your Google Drive appDataFolder.');
+      }
+      const raw = await driveClient.downloadFile(remoteMeta.id);
+      const remoteEnvelope = parseVaultEnvelopeJson(raw);
+      const adopted = await syncManager.adoptRemoteVault(remoteEnvelope, remoteMeta, masterPassword);
+
+      sessionRef.current = adopted.session;
+      vaultDataRef.current = adopted.data;
+      setVaultData(adopted.data);
+      setSyncMeta(adopted.syncMeta);
+      setLifecycle('unlocked');
+    },
+    [appPrefs, driveClient, effectiveClientId, syncManager]
+  );
+
+  const resetLocalVault = useCallback(async () => {
+    await clearClipboardNow();
+    await googleDriveAuth.revokeAccess();
+    setDriveAuthenticated(false);
+    await defaultVaultStorage.clearVaultData({ keepPreferences: true });
+    const freshMeta = await defaultVaultStorage.getSyncMeta();
+    sessionRef.current = null;
+    vaultDataRef.current = null;
+    setVaultData(null);
+    setSyncMeta(freshMeta);
+    setVaultMismatch(null);
+    setLifecycle('onboarding');
+    notify('Local vault wiped.', 'info');
+  }, [clearClipboardNow, notify]);
+
+  const createEntry = useCallback(
+    async (input: NewEntryInput): Promise<VaultEntry> => {
+      const current = vaultDataRef.current;
+      if (!current) throw new Error('Vault is locked.');
+      const now = new Date().toISOString();
+      const id = globalThis.crypto.randomUUID();
+
+      let entry: VaultEntry;
+      if (input.type === 'login') {
+        const login: LoginEntry = {
+          id,
+          type: 'login',
+          title: input.title.trim(),
+          username: input.username.trim(),
+          password: input.password,
+          urls: input.urls.map((u) => u.trim()).filter(Boolean),
+          notes: input.notes,
+          passwordHistory: [],
+          favorite: input.favorite,
+          folderId: input.folderId,
+          tags: [...new Set(input.tags.map((t) => t.trim()).filter(Boolean))],
+          createdAt: now,
+          updatedAt: now,
+          revision: 1,
+          deletedAt: null,
+        };
+        entry = login;
+      } else {
+        const note: NoteEntry = {
+          id,
+          type: 'note',
+          title: input.title.trim(),
+          content: input.content,
+          favorite: input.favorite,
+          folderId: input.folderId,
+          tags: [...new Set(input.tags.map((t) => t.trim()).filter(Boolean))],
+          createdAt: now,
+          updatedAt: now,
+          revision: 1,
+          deletedAt: null,
+        };
+        entry = note;
+      }
+
+      await persistMutation({
+        ...current,
+        entries: [entry, ...current.entries],
+      });
+      notify('Item saved.', 'success');
+      return entry;
+    },
+    [notify, persistMutation]
+  );
+
+  const updateEntry = useCallback(
+    async (updated: VaultEntry) => {
+      const current = vaultDataRef.current;
+      if (!current) throw new Error('Vault is locked.');
+      const now = new Date().toISOString();
+
+      const nextEntries = current.entries.map((existing): VaultEntry => {
+        if (existing.id !== updated.id) return existing;
+
+        if (existing.type === 'login' && updated.type === 'login') {
+          const passwordChanged = existing.password !== updated.password && existing.password !== '';
+          const nextHistory = passwordChanged
+            ? [{ password: existing.password, changedAt: now }, ...existing.passwordHistory].slice(
+                0,
+                10
+              )
+            : updated.passwordHistory;
+
+          return {
+            ...updated,
+            title: updated.title.trim(),
+            username: updated.username.trim(),
+            urls: updated.urls.map((u) => u.trim()).filter(Boolean),
+            tags: [...new Set(updated.tags.map((t) => t.trim()).filter(Boolean))],
+            passwordHistory: nextHistory,
+            updatedAt: now,
+            revision: existing.revision + 1,
+          };
+        }
+
+        return {
+          ...updated,
+          title: updated.title.trim(),
+          tags: [...new Set(updated.tags.map((t) => t.trim()).filter(Boolean))],
+          updatedAt: now,
+          revision: existing.revision + 1,
+        };
+      });
+
+      await persistMutation({
+        ...current,
+        entries: nextEntries,
+      });
+      notify('Item updated.', 'success');
+    },
+    [notify, persistMutation]
+  );
+
+  const softDeleteEntry = useCallback(
+    async (entryId: string) => {
+      const current = vaultDataRef.current;
+      if (!current) return;
+      const now = new Date().toISOString();
+      await persistMutation({
+        ...current,
+        entries: current.entries.map((e) =>
+          e.id === entryId ? { ...e, deletedAt: now, updatedAt: now, revision: e.revision + 1 } : e
+        ),
+      });
+      notify('Moved to Trash.', 'info');
+    },
+    [notify, persistMutation]
+  );
+
+  const restoreEntry = useCallback(
+    async (entryId: string) => {
+      const current = vaultDataRef.current;
+      if (!current) return;
+      const now = new Date().toISOString();
+      await persistMutation({
+        ...current,
+        entries: current.entries.map((e) =>
+          e.id === entryId ? { ...e, deletedAt: null, updatedAt: now, revision: e.revision + 1 } : e
+        ),
+      });
+      notify('Item restored from Trash.', 'success');
+    },
+    [notify, persistMutation]
+  );
+
+  const permanentlyDeleteEntry = useCallback(
+    async (entryId: string) => {
+      const current = vaultDataRef.current;
+      if (!current) return;
+      await persistMutation({
+        ...current,
+        entries: current.entries.filter((e) => e.id !== entryId),
+      });
+      notify('Item permanently deleted.', 'info');
+    },
+    [notify, persistMutation]
+  );
+
+  const emptyTrash = useCallback(async () => {
+    const current = vaultDataRef.current;
+    if (!current) return;
+    await persistMutation({
+      ...current,
+      entries: current.entries.filter((e) => !e.deletedAt),
+    });
+    notify('Trash emptied.', 'info');
+  }, [notify, persistMutation]);
+
+  const createFolder = useCallback(
+    async (name: string) => {
+      const trimmed = name.trim();
+      const current = vaultDataRef.current;
+      if (!current || !trimmed) return;
+      const now = new Date().toISOString();
+      await persistMutation({
+        ...current,
+        folders: [
+          ...current.folders,
+          {
+            id: globalThis.crypto.randomUUID(),
+            name: trimmed,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: null,
+          },
+        ],
+      });
+      notify(`Folder "${trimmed}" created.`, 'success');
+    },
+    [notify, persistMutation]
+  );
+
+  const renameFolder = useCallback(
+    async (folderId: string, name: string) => {
+      const trimmed = name.trim();
+      const current = vaultDataRef.current;
+      if (!current || !trimmed) return;
+      const now = new Date().toISOString();
+      await persistMutation({
+        ...current,
+        folders: current.folders.map((f) =>
+          f.id === folderId ? { ...f, name: trimmed, updatedAt: now } : f
+        ),
+      });
+    },
+    [persistMutation]
+  );
+
+  const deleteFolder = useCallback(
+    async (folderId: string) => {
+      const current = vaultDataRef.current;
+      if (!current) return;
+      const now = new Date().toISOString();
+      await persistMutation({
+        ...current,
+        folders: current.folders.map((f) =>
+          f.id === folderId ? { ...f, deletedAt: now, updatedAt: now } : f
+        ),
+        entries: current.entries.map((e) =>
+          e.folderId === folderId ? { ...e, folderId: null, updatedAt: now, revision: e.revision + 1 } : e
+        ),
+      });
+      notify('Folder deleted.', 'info');
+    },
+    [notify, persistMutation]
+  );
+
+  const resolveConflict = useCallback(
+    async (conflictCopyId: string, resolution: 'keep-main' | 'use-copy' | 'keep-both') => {
+      const current = vaultDataRef.current;
+      if (!current) return;
+      let next: VaultData;
+      if (resolution === 'keep-main') {
+        next = resolveConflictKeepMain(current, conflictCopyId);
+      } else if (resolution === 'use-copy') {
+        next = resolveConflictUseCopy(current, conflictCopyId);
+      } else {
+        next = resolveConflictKeepBoth(current, conflictCopyId);
+      }
+      await persistMutation(next);
+      notify('Conflict resolved.', 'success');
+    },
+    [notify, persistMutation]
+  );
+
+  const updatePreferences = useCallback(async (patch: Partial<AppPreferences>) => {
+    setAppPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      void defaultVaultStorage.saveAppPrefs(next);
+      return next;
+    });
+  }, []);
+
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      const currentEnvelope = await defaultVaultStorage.getCurrentEnvelope();
+      if (!currentEnvelope) throw new Error('No local vault found.');
+
+      const rotated = await changeMasterPassword(currentEnvelope, currentPassword, newPassword);
+      await defaultVaultStorage.saveCurrentEnvelope(rotated.envelope);
+      sessionRef.current = rotated.session;
+      vaultDataRef.current = rotated.data;
+      setVaultData(rotated.data);
+      const updatedMeta = await syncManager.markLocalChange();
+      setSyncMeta(updatedMeta);
+      notify('Master password changed successfully.', 'success');
+    },
+    [notify, syncManager]
+  );
+
+  const exportVault = useCallback(async (masterPassword: string) => {
+    const currentEnvelope = await defaultVaultStorage.getCurrentEnvelope();
+    if (!currentEnvelope) throw new Error('No local vault found.');
+    return exportEncryptedVault(currentEnvelope, masterPassword);
+  }, []);
+
+  const previewImport = useCallback(async (rawJson: string, importPassword: string) => {
+    return previewEncryptedImport(rawJson, importPassword);
+  }, []);
+
+  const commitImport = useCallback(
+    async (importedData: VaultData, mode: 'merge' | 'replace') => {
+      const current = vaultDataRef.current;
+      if (!current) throw new Error('Vault is locked.');
+      const applied = applyVaultImport(current, importedData, mode);
+      await persistMutation(applied.data);
+      if (applied.mergeSummary && applied.mergeSummary.conflictsCreated > 0) {
+        notify(
+          `Imported with ${applied.mergeSummary.conflictsCreated} conflict(s) flagged for review.`,
+          'warning'
+        );
+      } else {
+        notify('Encrypted backup imported successfully.', 'success');
+      }
+    },
+    [notify, persistMutation]
+  );
+
+  const connectGoogleDrive = useCallback(
+    async (interactive = true): Promise<boolean> => {
+      if (!effectiveClientId) {
+        notify('Enter your Google OAuth Client ID first.', 'warning');
+        return false;
+      }
+      try {
+        await googleDriveAuth.requestAccessToken(effectiveClientId, interactive);
+        setDriveAuthenticated(true);
+        const currentMeta = await defaultVaultStorage.getSyncMeta();
+        const nextMeta: SyncMeta = {
+          ...currentMeta,
+          driveConnected: true,
+          lastError: null,
+        };
+        await defaultVaultStorage.saveSyncMeta(nextMeta);
+        setSyncMeta(nextMeta);
+        await syncNow();
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to connect Google Drive.';
+        notify(msg, 'error');
+        return false;
+      }
+    },
+    [effectiveClientId, notify, syncNow]
+  );
+
+  const disconnectGoogleDrive = useCallback(async () => {
+    await googleDriveAuth.revokeAccess();
+    setDriveAuthenticated(false);
+    const currentMeta = await defaultVaultStorage.getSyncMeta();
+    const nextMeta: SyncMeta = {
+      ...currentMeta,
+      driveConnected: false,
+      fileId: null,
+      lastSyncedRevision: null,
+      lastError: null,
+    };
+    await defaultVaultStorage.saveSyncMeta(nextMeta);
+    setSyncMeta(nextMeta);
+    setVaultMismatch(null);
+    notify('Disconnected from Google Drive. Local vault remains intact.', 'info');
+  }, [notify]);
+
+  const resolveVaultMismatchAdopt = useCallback(
+    async (remotePassword: string) => {
+      if (!vaultMismatch) return;
+      const adopted = await syncManager.adoptRemoteVault(
+        vaultMismatch.remoteEnvelope,
+        vaultMismatch.remoteMeta,
+        remotePassword
+      );
+      sessionRef.current = adopted.session;
+      vaultDataRef.current = adopted.data;
+      setVaultData(adopted.data);
+      setSyncMeta(adopted.syncMeta);
+      setVaultMismatch(null);
+      notify('Adopted vault from Google Drive.', 'success');
+    },
+    [notify, syncManager, vaultMismatch]
+  );
+
+  const resolveVaultMismatchMerge = useCallback(
+    async (remotePassword: string) => {
+      const session = sessionRef.current;
+      const current = vaultDataRef.current;
+      if (!vaultMismatch || !session || !current) return;
+
+      const merged = await syncManager.mergeMismatchedRemoteVault(
+        session,
+        current,
+        vaultMismatch.remoteEnvelope,
+        vaultMismatch.remoteMeta,
+        remotePassword
+      );
+      vaultDataRef.current = merged.data;
+      setVaultData(merged.data);
+      setSyncMeta(merged.syncMeta);
+      setVaultMismatch(null);
+      notify('Merged local and Google Drive vaults.', 'success');
+    },
+    [notify, syncManager, vaultMismatch]
+  );
+
+  const dismissVaultMismatch = useCallback(() => setVaultMismatch(null), []);
+
+  const listDriveDailyBackups = useCallback(async () => {
+    return syncManager.listDailyBackups();
+  }, [syncManager]);
+
+  const restoreDriveDailyBackup = useCallback(
+    async (fileId: string, backupPassword: string, mode: 'merge' | 'replace') => {
+      const session = sessionRef.current;
+      const current = vaultDataRef.current;
+      if (!session || !current) throw new Error('Vault is locked.');
+      const restored = await syncManager.restoreDailyBackup(
+        session,
+        current,
+        fileId,
+        backupPassword,
+        mode
+      );
+      vaultDataRef.current = restored.data;
+      setVaultData(restored.data);
+      setSyncMeta(await defaultVaultStorage.getSyncMeta());
+      notify('Daily backup restored.', 'success');
+    },
+    [notify, syncManager]
+  );
+
+  const syncStatus = useMemo<SyncStatus>(() => {
+    const activeConflicts =
+      vaultData?.entries.filter((e) => !e.deletedAt && Boolean(e.conflictOf)).length ?? 0;
+    if (isSyncing) return 'syncing';
+    if (activeConflicts > 0) return 'conflict';
+    if (!syncMeta.driveConnected) return 'idle';
+    if (!isOnline) return syncMeta.pendingChanges ? 'queued' : 'offline';
+    if (!driveAuthenticated) return 'needs_reauth';
+    if (syncMeta.pendingChanges) return 'queued';
+    if (syncMeta.lastError) return 'error';
+    if (syncMeta.lastSyncedAt) return 'synced';
+    return 'idle';
+  }, [driveAuthenticated, isOnline, isSyncing, syncMeta, vaultData]);
+
+  const value: VaultContextValue = {
+    lifecycle,
+    vaultData,
+    syncMeta,
+    syncStatus,
+    appPrefs,
+    effectiveClientId,
+    isOnline,
+    driveAuthenticated,
+    vaultMismatch,
+    toasts,
+    clipboardCountdown,
+    clipboardLabel,
+    notify,
+    dismissToast,
+    copySecret,
+    clearClipboardNow,
+    createNewVault,
+    unlockVault,
+    lockVault,
+    restoreFromEncryptedBackup,
+    restoreFromDriveOnOnboarding,
+    resetLocalVault,
+    createEntry,
+    updateEntry,
+    softDeleteEntry,
+    restoreEntry,
+    permanentlyDeleteEntry,
+    emptyTrash,
+    createFolder,
+    renameFolder,
+    deleteFolder,
+    resolveConflict,
+    updatePreferences,
+    changePassword,
+    exportVault,
+    previewImport,
+    commitImport,
+    connectGoogleDrive,
+    disconnectGoogleDrive,
+    syncNow,
+    resolveVaultMismatchAdopt,
+    resolveVaultMismatchMerge,
+    dismissVaultMismatch,
+    listDriveDailyBackups,
+    restoreDriveDailyBackup,
+  };
+
+  return <VaultContext.Provider value={value}>{children}</VaultContext.Provider>;
+};
+
+export function useVault(): VaultContextValue {
+  const ctx = useContext(VaultContext);
+  if (!ctx) {
+    throw new Error('useVault must be used within a VaultProvider.');
+  }
+  return ctx;
+}
