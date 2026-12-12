@@ -387,21 +387,24 @@ export class SyncManager {
   }
 
   async mergeMismatchedRemoteVault(
-    localSession: UnlockedVaultSession,
     localData: VaultData,
     remoteEnvelope: VaultEnvelope,
     remoteMeta: DriveFileMeta,
     remotePassword: string
   ): Promise<{
     data: VaultData;
+    session: UnlockedVaultSession;
     envelope: VaultEnvelope;
     syncMeta: SyncMeta;
     mergeSummary: MergeResult;
   }> {
-    const { data: remoteData } = await unlockVaultEnvelope(remoteEnvelope, remotePassword);
+    const { data: remoteData, session: remoteSession } = await unlockVaultEnvelope(
+      remoteEnvelope,
+      remotePassword
+    );
     const nowIso = this.nowFn().toISOString();
     const mergeSummary = mergeVaults(null, localData, remoteData, nowIso);
-    const mergedEnvelope = await encryptVaultData(localSession, mergeSummary.merged);
+    const mergedEnvelope = await encryptVaultData(remoteSession, mergeSummary.merged);
 
     const updatedRemote = await this.provider.updateVaultFile(
       remoteMeta.id,
@@ -428,6 +431,7 @@ export class SyncManager {
 
     return {
       data: mergeSummary.merged,
+      session: remoteSession,
       envelope: mergedEnvelope,
       syncMeta: nextMeta,
       mergeSummary,

@@ -281,6 +281,7 @@ export const it: TranslationDict = {
   'sync.subtitle': 'Sincronizzazione crittografata end-to-end nella tua cartella privata {folder} di Google Drive.',
   'sync.driveStatusLabel': 'Stato Drive',
   'sync.connected': 'Connesso',
+  'sync.sessionExpired': 'Sessione scaduta (riconnessione richiesta)',
   'sync.notConnected': 'Non connesso',
   'sync.offlineQueueLabel': 'Coda offline',
   'sync.pendingWithTime': 'In sospeso ({time})',
@@ -300,6 +301,8 @@ export const it: TranslationDict = {
   'sync.mismatchTitle': 'Trovata una cassaforte diversa su Google Drive',
   'sync.mismatchBody':
     "Il tuo Google Drive contiene già un'altra cassaforte crittografata (ID: {id}). Inserisci la sua password principale per unire entrambe le casseforti oppure sostituire la cassaforte locale con la copia su Drive.",
+  'sync.mismatchMergeNote':
+    'Unendo le casseforti, gli elementi di entrambe vengono combinati e questo dispositivo adotta l’ID e la password principale della cassaforte su Drive così tutti i dispositivi restano sincronizzati senza altri avvisi.',
   'sync.mismatchPasswordLabel': 'Password principale cassaforte remota su Drive',
   'sync.mismatchPasswordPlaceholder': 'Inserisci la password della cassaforte remota',
   'sync.mismatchMissingPassword': 'Inserisci la password principale della cassaforte su Google Drive.',

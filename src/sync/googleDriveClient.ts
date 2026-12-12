@@ -252,4 +252,18 @@ export class GoogleDriveClient implements SyncProvider {
       throw new DriveApiError(res.status, await this.parseErrorMessage(res));
     }
   }
+
+  async getConnectedUserEmail(): Promise<string | null> {
+    try {
+      const res = await this.authorizedFetch(
+        'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)'
+      );
+      if (!res.ok) return null;
+      const body = (await res.json()) as { user?: { emailAddress?: string } };
+      const email = body?.user?.emailAddress?.trim();
+      return email || null;
+    } catch {
+      return null;
+    }
+  }
 }

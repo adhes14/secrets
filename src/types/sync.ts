@@ -13,6 +13,7 @@ export type SyncStatus =
 export interface SyncMeta {
   deviceId: string;
   driveConnected: boolean;
+  driveEmail?: string | null;
   fileId: string | null;
   lastSyncedRevision: string | null;
   lastSyncedAt: string | null;

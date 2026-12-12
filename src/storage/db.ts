@@ -38,17 +38,22 @@ export interface VaultStorage {
   close(): Promise<void>;
 }
 
+const DEFAULT_SYNC_META_FIELDS: Omit<SyncMeta, 'deviceId'> = {
+  driveConnected: false,
+  driveEmail: null,
+  fileId: null,
+  lastSyncedRevision: null,
+  lastSyncedAt: null,
+  lastDailyBackupDate: null,
+  pendingChanges: false,
+  queuedAt: null,
+  lastError: null,
+};
+
 export function createInitialSyncMeta(): SyncMeta {
   return {
     deviceId: globalThis.crypto.randomUUID(),
-    driveConnected: false,
-    fileId: null,
-    lastSyncedRevision: null,
-    lastSyncedAt: null,
-    lastDailyBackupDate: null,
-    pendingChanges: false,
-    queuedAt: null,
-    lastError: null,
+    ...DEFAULT_SYNC_META_FIELDS,
   };
 }
 
@@ -103,7 +108,7 @@ export function createVaultStorage(dbName: string = DEFAULT_DB_NAME): VaultStora
       const db = await getDb();
       const existing = await db.get('sync_meta', 'meta');
       if (existing) {
-        return existing;
+        return { ...DEFAULT_SYNC_META_FIELDS, ...existing };
       }
       const initial = createInitialSyncMeta();
       await db.put('sync_meta', initial, 'meta');

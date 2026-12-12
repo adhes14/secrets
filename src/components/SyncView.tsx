@@ -140,7 +140,13 @@ export const SyncView: React.FC = () => {
         >
           <div className="secret-field">
             <span className="secret-field-label">{t('sync.driveStatusLabel')}</span>
-            <strong>{syncMeta.driveConnected ? t('sync.connected') : t('sync.notConnected')}</strong>
+            <strong>
+              {!syncMeta.driveConnected
+                ? t('sync.notConnected')
+                : driveAuthenticated
+                  ? t('sync.connected')
+                  : t('sync.sessionExpired')}
+            </strong>
           </div>
           <div className="secret-field">
             <span className="secret-field-label">{t('sync.offlineQueueLabel')}</span>
@@ -201,7 +207,7 @@ export const SyncView: React.FC = () => {
               id="connect-drive-btn"
               className="btn btn-primary"
               disabled={!isOnline || !effectiveClientId}
-              onClick={() => void connectGoogleDrive(true)}
+              onClick={() => void connectGoogleDrive(!syncMeta.driveConnected)}
             >
               <Cloud size={15} />
               {syncMeta.driveConnected ? t('sync.reconnectDrive') : t('sync.connectDrive')}
@@ -212,7 +218,7 @@ export const SyncView: React.FC = () => {
               id="sync-now-btn"
               className="btn btn-primary"
               disabled={!isOnline || syncStatus === 'syncing'}
-              onClick={() => void syncNow()}
+              onClick={() => void syncNow({ allowInteractiveReauth: true })}
             >
               <RefreshCw size={15} />
               {syncStatus === 'syncing' ? t('sync.syncing') : t('sync.syncNow')}
@@ -245,6 +251,9 @@ export const SyncView: React.FC = () => {
             {renderRich(t('sync.mismatchBody'), {
               id: <code>{vaultMismatch.remoteEnvelope.vaultId}</code>,
             })}
+          </p>
+          <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-muted)' }}>
+            {t('sync.mismatchMergeNote')}
           </p>
           <div className="field-group">
             <label className="field-label" htmlFor="mismatch-remote-password">
