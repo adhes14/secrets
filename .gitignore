@@ -1,0 +1,13 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+
+# Local environment overrides
+.env
+.env.local
+.env.*.local
+
+# Editor & OS metadata
+.DS_Store
+*.log

@@ -1,0 +1,360 @@
+import 'fake-indexeddb/auto';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createVaultEnvelope, encryptVaultData } from '../crypto/vaultCrypto';
+import { createVaultStorage, type VaultStorage } from '../storage/db';
+import { testFixture } from '../test-utils/fixtures';
+import type { DriveFileMeta, SyncProvider } from '../types/sync';
+import { createEmptyVaultData, type LoginEntry, type VaultData } from '../types/vault';
+import { OptimisticLockError } from './googleDriveClient';
+import { isDailySyncDue, SyncManager } from './syncManager';
+
+const FAST_TEST_KDF = {
+  memoryKiB: 1024,
+  iterations: 1,
+  parallelism: 1,
+  hashLength: 32,
+};
+
+interface StoredFile {
+  meta: DriveFileMeta;
+  content: string;
+}
+
+class InMemoryDriveProvider implements SyncProvider {
+  authenticated = true;
+  vaultFile: StoredFile | null = null;
+  backups = new Map<string, StoredFile>();
+  revisionCounter = 0;
+  simulateOptimisticLockOnce = false;
+  concurrentInjectionContent: string | null = null;
+
+  isAuthenticated(): boolean {
+    return this.authenticated;
+  }
+
+  async getVaultFileMeta(): Promise<DriveFileMeta | null> {
+    return this.vaultFile ? { ...this.vaultFile.meta } : null;
+  }
+
+  async downloadFile(fileId: string): Promise<string> {
+    if (this.vaultFile?.meta.id === fileId) {
+      return this.vaultFile.content;
+    }
+    for (const file of this.backups.values()) {
+      if (file.meta.id === fileId) return file.content;
+    }
+    throw new Error(`File not found: ${fileId}`);
+  }
+
+  async createVaultFile(content: string): Promise<DriveFileMeta> {
+    this.revisionCounter += 1;
+    const meta: DriveFileMeta = {
+      id: 'drive-vault-file',
+      name: 'vault.enc.json',
+      modifiedTime: new Date().toISOString(),
+      revision: `rev-${this.revisionCounter}`,
+    };
+    this.vaultFile = { meta, content };
+    return { ...meta };
+  }
+
+  async updateVaultFile(
+    fileId: string,
+    content: string,
+    expectedRevision: string
+  ): Promise<DriveFileMeta> {
+    if (this.simulateOptimisticLockOnce) {
+      this.simulateOptimisticLockOnce = false;
+      this.revisionCounter += 1;
+      if (this.vaultFile && this.concurrentInjectionContent) {
+        this.vaultFile = {
+          meta: {
+            ...this.vaultFile.meta,
+            revision: `rev-${this.revisionCounter}`,
+          },
+          content: this.concurrentInjectionContent,
+        };
+      }
+      throw new OptimisticLockError();
+    }
+
+    if (!this.vaultFile || this.vaultFile.meta.id !== fileId) {
+      throw new Error(`File not found: ${fileId}`);
+    }
+    if (this.vaultFile.meta.revision !== expectedRevision) {
+      throw new OptimisticLockError();
+    }
+    this.revisionCounter += 1;
+    const meta: DriveFileMeta = {
+      ...this.vaultFile.meta,
+      modifiedTime: new Date().toISOString(),
+      revision: `rev-${this.revisionCounter}`,
+    };
+    this.vaultFile = { meta, content };
+    return { ...meta };
+  }
+
+  async listDailyBackups(): Promise<DriveFileMeta[]> {
+    return [...this.backups.values()]
+      .map((f) => ({ ...f.meta }))
+      .sort((a, b) => b.name.localeCompare(a.name));
+  }
+
+  async createDailyBackup(dateStr: string, content: string): Promise<DriveFileMeta> {
+    const name = `backup-${dateStr}.enc.json`;
+    const meta: DriveFileMeta = {
+      id: `backup-id-${dateStr}`,
+      name,
+      modifiedTime: new Date().toISOString(),
+      revision: `b-rev-${dateStr}`,
+    };
+    this.backups.set(name, { meta, content });
+    return { ...meta };
+  }
+
+  async deleteFile(fileId: string): Promise<void> {
+    for (const [key, value] of this.backups.entries()) {
+      if (value.meta.id === fileId) {
+        this.backups.delete(key);
+        return;
+      }
+    }
+  }
+}
+
+function makeEntry(id: string, title: string, password: string, updatedAt: string): LoginEntry {
+  return {
+    id,
+    type: 'login',
+    title,
+    username: 'user@example.com',
+    password,
+    urls: ['https://example.com'],
+    notes: '',
+    passwordHistory: [],
+    favorite: false,
+    folderId: null,
+    tags: [],
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt,
+    revision: 1,
+    deletedAt: null,
+  };
+}
+
+describe('SyncManager', () => {
+  const openStorages: VaultStorage[] = [];
+
+  function makeStorage(): VaultStorage {
+    const storage = createVaultStorage(`secrets-sync-test-${globalThis.crypto.randomUUID()}`);
+    openStorages.push(storage);
+    return storage;
+  }
+
+  afterEach(async () => {
+    while (openStorages.length > 0) {
+      await openStorages.pop()?.close();
+    }
+  });
+
+  it('queues offline changes and drains them when connectivity returns', async () => {
+    const storage = makeStorage();
+    const provider = new InMemoryDriveProvider();
+    let online = false;
+    let currentTime = new Date('2026-12-12T10:00:00.000Z');
+
+    const syncManager = new SyncManager(storage, provider, {
+      isOnline: () => online,
+      now: () => currentTime,
+    });
+
+    const data = createEmptyVaultData(currentTime.toISOString());
+    data.entries.push(makeEntry('e1', 'GitHub', testFixture('entry-initial'), currentTime.toISOString()));
+    const { envelope, session } = await createVaultEnvelope(testFixture('vault-key'), data, FAST_TEST_KDF);
+    await storage.saveCurrentEnvelope(envelope);
+
+    const queuedMeta = await syncManager.markLocalChange();
+    expect(queuedMeta.pendingChanges).toBe(true);
+
+    const offlineOutcome = await syncManager.syncNow(session, data);
+    expect(offlineOutcome.status).toBe('queued_offline');
+    expect(provider.vaultFile).toBeNull();
+
+    // Come back online
+    online = true;
+    const syncedOutcome = await syncManager.syncNow(session, data);
+    expect(syncedOutcome.status).toBe('synced');
+    if (syncedOutcome.status === 'synced') {
+      expect(syncedOutcome.syncMeta.pendingChanges).toBe(false);
+      expect(syncedOutcome.syncMeta.lastDailyBackupDate).toBe('2026-12-12');
+    }
+    expect(provider.vaultFile).not.toBeNull();
+    expect((await provider.listDailyBackups()).length).toBe(1);
+  });
+
+  it('syncs two devices concurrently, retries optimistic lock conflicts, and preserves both edits as a conflict copy', async () => {
+    const storageA = makeStorage();
+    const storageB = makeStorage();
+    const provider = new InMemoryDriveProvider();
+
+    const syncA = new SyncManager(storageA, provider, {
+      now: () => new Date('2026-12-12T12:00:00.000Z'),
+    });
+    const syncB = new SyncManager(storageB, provider, {
+      now: () => new Date('2026-12-12T12:05:00.000Z'),
+    });
+
+    const baseData = createEmptyVaultData('2026-12-10T00:00:00.000Z');
+    baseData.entries.push(
+      makeEntry('e1', 'Email', testFixture('entry-base'), '2026-12-10T00:00:00.000Z')
+    );
+
+    const { envelope: initEnv, session: sessionA } = await createVaultEnvelope(
+      testFixture('shared-key'),
+      baseData,
+      FAST_TEST_KDF
+    );
+    await storageA.saveCurrentEnvelope(initEnv);
+    await syncA.markLocalChange();
+    const initRes = await syncA.syncNow(sessionA, baseData);
+    expect(initRes.status).toBe('synced');
+
+    // Device B adopts same vault
+    const remoteMeta = (await provider.getVaultFileMeta())!;
+    const adoptedB = await syncB.adoptRemoteVault(initEnv, remoteMeta, testFixture('shared-key'));
+
+    // Both devices go offline and edit e1 concurrently
+    const dataA: VaultData = {
+      ...baseData,
+      entries: [
+        {
+          ...makeEntry('e1', 'Email', testFixture('device-a'), '2026-12-12T11:00:00.000Z'),
+          revision: 2,
+        },
+      ],
+      updatedAt: '2026-12-12T11:00:00.000Z',
+    };
+    await syncA.markLocalChange();
+    const syncARes = await syncA.syncNow(sessionA, dataA);
+    expect(syncARes.status).toBe('synced');
+
+    // Device B edits e1 to a newer value AND simulates an optimistic lock collision on upload
+    const dataB: VaultData = {
+      ...adoptedB.data,
+      entries: [
+        {
+          ...makeEntry('e1', 'Email', testFixture('device-b'), '2026-12-12T11:30:00.000Z'),
+          revision: 2,
+        },
+      ],
+      updatedAt: '2026-12-12T11:30:00.000Z',
+    };
+    await syncB.markLocalChange();
+
+    // Even if another write races during B's update, OptimisticLockError triggers retry + merge
+    const raceData: VaultData = {
+      ...dataA,
+      entries: [
+        ...dataA.entries,
+        makeEntry('e2', 'Extra On A', testFixture('extra-a'), '2026-12-12T11:45:00.000Z'),
+      ],
+    };
+    provider.concurrentInjectionContent = JSON.stringify(
+      await encryptVaultData(sessionA, raceData)
+    );
+    provider.simulateOptimisticLockOnce = true;
+
+    const syncBRes = await syncB.syncNow(adoptedB.session, dataB);
+    expect(syncBRes.status).toBe('synced');
+    if (syncBRes.status === 'synced') {
+      const e1Primary = syncBRes.vaultData.entries.find((e) => e.id === 'e1') as LoginEntry;
+      const e1Conflict = syncBRes.vaultData.entries.find((e) => e.conflictOf === 'e1') as LoginEntry;
+      const e2Added = syncBRes.vaultData.entries.find((e) => e.id === 'e2');
+
+      expect(e1Primary.password).toBe(testFixture('device-b'));
+      expect(e1Conflict).toBeDefined();
+      expect(e1Conflict.password).toBe(testFixture('device-a'));
+      expect(e2Added).toBeDefined();
+    }
+  });
+
+  it('prunes daily rolling backups beyond 7 days and checks 24h daily sync interval', async () => {
+    const storage = makeStorage();
+    const provider = new InMemoryDriveProvider();
+    let day = 1;
+
+    const syncManager = new SyncManager(storage, provider, {
+      now: () => new Date(`2026-12-${String(day).padStart(2, '0')}T12:00:00.000Z`),
+    });
+
+    const data = createEmptyVaultData();
+    const { envelope, session } = await createVaultEnvelope(
+      testFixture('vault-key'),
+      data,
+      FAST_TEST_KDF
+    );
+    await storage.saveCurrentEnvelope(envelope);
+
+    expect(isDailySyncDue(await storage.getSyncMeta(), new Date('2026-12-01T12:00:00.000Z'))).toBe(
+      true
+    );
+
+    for (day = 1; day <= 9; day += 1) {
+      await syncManager.markLocalChange();
+      const res = await syncManager.syncNow(session, data);
+      expect(res.status).toBe('synced');
+    }
+
+    const backups = await provider.listDailyBackups();
+    expect(backups).toHaveLength(7);
+    expect(backups[0].name).toBe('backup-2026-12-09.enc.json');
+    expect(backups[6].name).toBe('backup-2026-12-03.enc.json');
+
+    const latestMeta = await storage.getSyncMeta();
+    expect(isDailySyncDue(latestMeta, new Date('2026-12-09T18:00:00.000Z'))).toBe(false);
+    expect(isDailySyncDue(latestMeta, new Date('2026-12-10T12:01:00.000Z'))).toBe(true);
+  });
+
+  it('detects mismatched remote vaultId and supports decrypt-and-merge resolution', async () => {
+    const storageLocal = makeStorage();
+    const provider = new InMemoryDriveProvider();
+    const syncManager = new SyncManager(storageLocal, provider);
+
+    const remoteVault = createEmptyVaultData();
+    remoteVault.entries.push(
+      makeEntry('r1', 'Remote Bank', testFixture('remote-entry'), '2026-12-10T00:00:00.000Z')
+    );
+    const { envelope: remoteEnv } = await createVaultEnvelope(
+      testFixture('remote-key'),
+      remoteVault,
+      FAST_TEST_KDF
+    );
+    await provider.createVaultFile(JSON.stringify(remoteEnv));
+
+    const localVault = createEmptyVaultData();
+    localVault.entries.push(
+      makeEntry('l1', 'Local Email', testFixture('local-entry'), '2026-12-11T00:00:00.000Z')
+    );
+    const { envelope: localEnv, session: localSession } = await createVaultEnvelope(
+      testFixture('local-key'),
+      localVault,
+      FAST_TEST_KDF
+    );
+    await storageLocal.saveCurrentEnvelope(localEnv);
+
+    const outcome = await syncManager.syncNow(localSession, localVault);
+    expect(outcome.status).toBe('vault_mismatch');
+
+    if (outcome.status === 'vault_mismatch') {
+      const merged = await syncManager.mergeMismatchedRemoteVault(
+        localSession,
+        localVault,
+        outcome.remoteEnvelope,
+        outcome.remoteMeta,
+        testFixture('remote-key')
+      );
+      expect(merged.data.entries.map((e) => e.id).sort()).toEqual(['l1', 'r1']);
+      expect(merged.syncMeta.pendingChanges).toBe(false);
+    }
+  });
+});
