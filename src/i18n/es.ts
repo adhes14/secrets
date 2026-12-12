@@ -281,6 +281,7 @@ export const es: TranslationDict = {
   'sync.subtitle': 'Sincronización cifrada de extremo a extremo en tu carpeta privada {folder} de Google Drive.',
   'sync.driveStatusLabel': 'Estado de Drive',
   'sync.connected': 'Conectado',
+  'sync.sessionExpired': 'Sesión expirada (requiere reconectar)',
   'sync.notConnected': 'No conectado',
   'sync.offlineQueueLabel': 'Cola sin conexión',
   'sync.pendingWithTime': 'Pendiente ({time})',
@@ -300,6 +301,8 @@ export const es: TranslationDict = {
   'sync.mismatchTitle': 'Se encontró otra bóveda en Google Drive',
   'sync.mismatchBody':
     'Tu Google Drive ya almacena otra bóveda cifrada (ID: {id}). Ingresa su contraseña maestra para combinar ambas bóvedas o reemplazar tu bóveda local con la copia de Drive.',
+  'sync.mismatchMergeNote':
+    'Al combinar, se unen los elementos de ambas bóvedas y este dispositivo adopta el ID y la contraseña maestra de la bóveda en Drive para mantener todos los dispositivos sincronizados sin futuros avisos.',
   'sync.mismatchPasswordLabel': 'Contraseña maestra de la bóveda remota en Drive',
   'sync.mismatchPasswordPlaceholder': 'Ingresa la contraseña de la bóveda remota',
   'sync.mismatchMissingPassword': 'Ingresa la contraseña maestra de la bóveda en Google Drive.',

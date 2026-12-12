@@ -279,6 +279,7 @@ export const en = {
   'sync.subtitle': 'End-to-end encrypted sync in your private Google Drive {folder}.',
   'sync.driveStatusLabel': 'Drive Status',
   'sync.connected': 'Connected',
+  'sync.sessionExpired': 'Session expired (reconnect needed)',
   'sync.notConnected': 'Not Connected',
   'sync.offlineQueueLabel': 'Offline Queue',
   'sync.pendingWithTime': 'Pending ({time})',
@@ -298,6 +299,8 @@ export const en = {
   'sync.mismatchTitle': 'Different Vault Found in Google Drive',
   'sync.mismatchBody':
     'Your Google Drive already stores another encrypted vault (ID: {id}). Enter its master password to either merge both vaults or replace your local vault with the Drive copy.',
+  'sync.mismatchMergeNote':
+    'Merging combines entries from both vaults and unifies this device with the Drive vault ID and master password so all devices stay in sync without future prompts.',
   'sync.mismatchPasswordLabel': 'Remote Drive Vault Master Password',
   'sync.mismatchPasswordPlaceholder': 'Enter remote vault password',
   'sync.mismatchMissingPassword': 'Enter the master password for the Google Drive vault.',

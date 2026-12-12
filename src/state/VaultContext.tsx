@@ -22,7 +22,7 @@ import {
   writeCachedLanguagePreference,
 } from '../i18n';
 import { createInitialSyncMeta, defaultVaultStorage } from '../storage/db';
-import { googleDriveAuth } from '../sync/googleAuth';
+import { googleDriveAuth, GoogleAuthError } from '../sync/googleAuth';
 import { GoogleDriveClient } from '../sync/googleDriveClient';
 import {
   resolveConflictKeepBoth,
@@ -127,7 +127,7 @@ interface VaultContextValue {
 
   connectGoogleDrive: (interactive?: boolean) => Promise<boolean>;
   disconnectGoogleDrive: () => Promise<void>;
-  syncNow: () => Promise<void>;
+  syncNow: (options?: { allowInteractiveReauth?: boolean }) => Promise<void>;
   resolveVaultMismatchAdopt: (remotePassword: string) => Promise<void>;
   resolveVaultMismatchMerge: (remotePassword: string) => Promise<void>;
   dismissVaultMismatch: () => void;
@@ -156,7 +156,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     typeof navigator === 'undefined' ? true : navigator.onLine !== false
   );
   const [isSyncing, setIsSyncing] = useState(false);
-  const [driveAuthenticated, setDriveAuthenticated] = useState(false);
+  const [driveAuthenticated, setDriveAuthenticated] = useState(() => googleDriveAuth.isAuthenticated());
   const [vaultMismatch, setVaultMismatch] = useState<VaultMismatchPrompt | null>(null);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -240,6 +240,9 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         defaultVaultStorage.getAppPrefs(),
       ]);
       if (!active) return;
+      const clientId = (prefs.googleClientId || ENV_GOOGLE_CLIENT_ID).trim();
+      googleDriveAuth.syncClientId(clientId);
+      setDriveAuthenticated(googleDriveAuth.isAuthenticated());
       setSyncMeta(meta);
       setAppPrefs(prefs);
       setLifecycle(hasVault ? 'locked' : 'onboarding');
@@ -368,54 +371,139 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [appPrefs.googleClientId]
   );
 
-  const syncNow = useCallback(async () => {
-    const session = sessionRef.current;
-    const currentData = vaultDataRef.current;
-    if (!session || !currentData) return;
+  useEffect(() => {
+    googleDriveAuth.syncClientId(effectiveClientId);
+    setDriveAuthenticated(googleDriveAuth.isAuthenticated());
+  }, [effectiveClientId]);
 
-    setIsSyncing(true);
-    try {
-      const outcome = await syncManager.syncNow(session, currentData);
-      const lang = resolvedLanguageRef.current;
+  useEffect(() => {
+    const syncAuthState = () => {
       setDriveAuthenticated(googleDriveAuth.isAuthenticated());
-      setSyncMeta(outcome.syncMeta);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncAuthState();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
 
-      if (outcome.status === 'synced') {
-        setVaultData(outcome.vaultData);
-        vaultDataRef.current = outcome.vaultData;
-        if (outcome.mergeSummary && outcome.mergeSummary.conflictsCreated > 0) {
+    let timer: number | null = null;
+    if (driveAuthenticated) {
+      const expiresAtMs = googleDriveAuth.getExpiresAtMs();
+      if (expiresAtMs > 0) {
+        const delayMs = Math.max(1000, expiresAtMs - 60_000 - Date.now() + 500);
+        timer = window.setTimeout(syncAuthState, delayMs);
+      }
+    }
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (timer !== null) {
+        window.clearTimeout(timer);
+      }
+    };
+  }, [driveAuthenticated]);
+
+  const requestDriveTokenWithHint = useCallback(
+    async (clientId: string, forceConsent: boolean, hint?: string | null): Promise<string> => {
+      const normalizedHint = hint?.trim() || undefined;
+      if (forceConsent) {
+        return googleDriveAuth.requestAccessToken(clientId, {
+          prompt: 'consent',
+          hint: normalizedHint,
+        });
+      }
+      try {
+        return await googleDriveAuth.requestAccessToken(clientId, {
+          prompt: '',
+          hint: normalizedHint,
+        });
+      } catch (err) {
+        if (err instanceof GoogleAuthError && err.code === 'TOKEN_FAILED') {
+          return googleDriveAuth.requestAccessToken(clientId, {
+            prompt: 'consent',
+            hint: normalizedHint,
+          });
+        }
+        throw err;
+      }
+    },
+    []
+  );
+
+  const syncNow = useCallback(
+    async (options?: { allowInteractiveReauth?: boolean }) => {
+      const session = sessionRef.current;
+      const currentData = vaultDataRef.current;
+      if (!session || !currentData) return;
+
+      const lang = resolvedLanguageRef.current;
+      if (options?.allowInteractiveReauth && !googleDriveAuth.isAuthenticated()) {
+        const latestMeta = await defaultVaultStorage.getSyncMeta();
+        if (latestMeta.driveConnected && effectiveClientId && isOnline) {
+          try {
+            await requestDriveTokenWithHint(effectiveClientId, false, latestMeta.driveEmail);
+            setDriveAuthenticated(true);
+            if (!latestMeta.driveEmail) {
+              const email = await driveClient.getConnectedUserEmail();
+              if (email) {
+                const updatedMeta: SyncMeta = { ...latestMeta, driveEmail: email, lastError: null };
+                await defaultVaultStorage.saveSyncMeta(updatedMeta);
+                setSyncMeta(updatedMeta);
+              }
+            }
+          } catch (err) {
+            setDriveAuthenticated(googleDriveAuth.isAuthenticated());
+            notify(translateError(err, lang, 'toast.driveConnectFailed'), 'error');
+            return;
+          }
+        }
+      }
+
+      setIsSyncing(true);
+      try {
+        const outcome = await syncManager.syncNow(session, currentData);
+        setDriveAuthenticated(googleDriveAuth.isAuthenticated());
+        setSyncMeta(outcome.syncMeta);
+
+        if (outcome.status === 'synced') {
+          setVaultData(outcome.vaultData);
+          vaultDataRef.current = outcome.vaultData;
+          if (outcome.mergeSummary && outcome.mergeSummary.conflictsCreated > 0) {
+            notify(
+              translate(lang, 'toast.syncedWithConflicts', {
+                count: outcome.mergeSummary.conflictsCreated,
+              }),
+              'warning'
+            );
+          } else {
+            notify(translate(lang, 'toast.syncedSuccess'), 'success');
+          }
+        } else if (outcome.status === 'queued_offline') {
+          notify(translate(lang, 'toast.queuedOffline'), 'info');
+        } else if (outcome.status === 'needs_reauth') {
           notify(
-            translate(lang, 'toast.syncedWithConflicts', {
-              count: outcome.mergeSummary.conflictsCreated,
-            }),
+            translateError(new Error(outcome.message), lang, 'error.needsReauth'),
             'warning'
           );
-        } else {
-          notify(translate(lang, 'toast.syncedSuccess'), 'success');
+        } else if (outcome.status === 'vault_mismatch') {
+          setVaultMismatch({
+            remoteEnvelope: outcome.remoteEnvelope,
+            remoteMeta: outcome.remoteMeta,
+          });
+          notify(translate(lang, 'toast.vaultMismatch'), 'warning');
+        } else if (outcome.status === 'error') {
+          notify(
+            translateError(new Error(outcome.message), lang, 'sidebar.syncStatus.error'),
+            'error'
+          );
         }
-      } else if (outcome.status === 'queued_offline') {
-        notify(translate(lang, 'toast.queuedOffline'), 'info');
-      } else if (outcome.status === 'needs_reauth') {
-        notify(
-          translateError(new Error(outcome.message), lang, 'error.needsReauth'),
-          'warning'
-        );
-      } else if (outcome.status === 'vault_mismatch') {
-        setVaultMismatch({
-          remoteEnvelope: outcome.remoteEnvelope,
-          remoteMeta: outcome.remoteMeta,
-        });
-        notify(translate(lang, 'toast.vaultMismatch'), 'warning');
-      } else if (outcome.status === 'error') {
-        notify(
-          translateError(new Error(outcome.message), lang, 'sidebar.syncStatus.error'),
-          'error'
-        );
+      } finally {
+        setIsSyncing(false);
       }
-    } finally {
-      setIsSyncing(false);
-    }
-  }, [notify, syncManager]);
+    },
+    [driveClient, effectiveClientId, isOnline, notify, requestDriveTokenWithHint, syncManager]
+  );
 
   // Drain pending offline changes automatically when browser comes back online
   useEffect(() => {
@@ -424,11 +512,13 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       isOnline &&
       syncMeta.driveConnected &&
       googleDriveAuth.isAuthenticated() &&
+      !vaultMismatch &&
+      !syncMeta.lastError &&
       (syncMeta.pendingChanges || isDailySyncDue(syncMeta))
     ) {
       void syncNow();
     }
-  }, [isOnline, lifecycle, syncMeta, syncNow]);
+  }, [isOnline, lifecycle, syncMeta, syncNow, vaultMismatch]);
 
   const persistMutation = useCallback(
     async (nextData: VaultData) => {
@@ -533,14 +623,21 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!remoteMeta) {
         throw new Error('No Secrets vault was found in your Google Drive appDataFolder.');
       }
-      const raw = await driveClient.downloadFile(remoteMeta.id);
+      const [raw, driveEmail] = await Promise.all([
+        driveClient.downloadFile(remoteMeta.id),
+        driveClient.getConnectedUserEmail(),
+      ]);
       const remoteEnvelope = parseVaultEnvelopeJson(raw);
       const adopted = await syncManager.adoptRemoteVault(remoteEnvelope, remoteMeta, masterPassword);
+      const finalMeta = driveEmail ? { ...adopted.syncMeta, driveEmail } : adopted.syncMeta;
+      if (driveEmail) {
+        await defaultVaultStorage.saveSyncMeta(finalMeta);
+      }
 
       sessionRef.current = adopted.session;
       vaultDataRef.current = adopted.data;
       setVaultData(adopted.data);
-      setSyncMeta(adopted.syncMeta);
+      setSyncMeta(finalMeta);
       setLifecycle('unlocked');
     },
     [appPrefs, driveClient, effectiveClientId, syncManager]
@@ -859,12 +956,16 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return false;
       }
       try {
-        await googleDriveAuth.requestAccessToken(effectiveClientId, interactive);
-        setDriveAuthenticated(true);
         const currentMeta = await defaultVaultStorage.getSyncMeta();
+        const forceConsent = interactive && !currentMeta.driveConnected;
+        await requestDriveTokenWithHint(effectiveClientId, forceConsent, currentMeta.driveEmail);
+        setDriveAuthenticated(true);
+        const connectedEmail =
+          currentMeta.driveEmail || (await driveClient.getConnectedUserEmail());
         const nextMeta: SyncMeta = {
           ...currentMeta,
           driveConnected: true,
+          driveEmail: connectedEmail ?? currentMeta.driveEmail ?? null,
           lastError: null,
         };
         await defaultVaultStorage.saveSyncMeta(nextMeta);
@@ -872,11 +973,12 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         await syncNow();
         return true;
       } catch (err) {
+        setDriveAuthenticated(googleDriveAuth.isAuthenticated());
         notify(translateError(err, lang, 'toast.driveConnectFailed'), 'error');
         return false;
       }
     },
-    [effectiveClientId, notify, syncNow]
+    [driveClient, effectiveClientId, notify, requestDriveTokenWithHint, syncNow]
   );
 
   const disconnectGoogleDrive = useCallback(async () => {
@@ -886,6 +988,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const nextMeta: SyncMeta = {
       ...currentMeta,
       driveConnected: false,
+      driveEmail: null,
       fileId: null,
       lastSyncedRevision: null,
       lastError: null,
@@ -916,17 +1019,16 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const resolveVaultMismatchMerge = useCallback(
     async (remotePassword: string) => {
-      const session = sessionRef.current;
       const current = vaultDataRef.current;
-      if (!vaultMismatch || !session || !current) return;
+      if (!vaultMismatch || !current) return;
 
       const merged = await syncManager.mergeMismatchedRemoteVault(
-        session,
         current,
         vaultMismatch.remoteEnvelope,
         vaultMismatch.remoteMeta,
         remotePassword
       );
+      sessionRef.current = merged.session;
       vaultDataRef.current = merged.data;
       setVaultData(merged.data);
       setSyncMeta(merged.syncMeta);

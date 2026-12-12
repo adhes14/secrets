@@ -315,46 +315,73 @@ describe('SyncManager', () => {
     expect(isDailySyncDue(latestMeta, new Date('2026-12-10T12:01:00.000Z'))).toBe(true);
   });
 
-  it('detects mismatched remote vaultId and supports decrypt-and-merge resolution', async () => {
-    const storageLocal = makeStorage();
+  it('detects mismatched remote vaultId, adopts remote vault identity on merge, and prevents ping-pong across devices', async () => {
+    const storagePc = makeStorage();
+    const storagePhone = makeStorage();
     const provider = new InMemoryDriveProvider();
-    const syncManager = new SyncManager(storageLocal, provider);
+    const syncPc = new SyncManager(storagePc, provider, {
+      now: () => new Date('2026-12-12T10:00:00.000Z'),
+    });
+    const syncPhone = new SyncManager(storagePhone, provider, {
+      now: () => new Date('2026-12-12T10:05:00.000Z'),
+    });
 
-    const remoteVault = createEmptyVaultData();
-    remoteVault.entries.push(
+    // 1. PC creates its vault and syncs to Drive first
+    const pcVault = createEmptyVaultData('2026-12-10T00:00:00.000Z');
+    pcVault.entries.push(
       makeEntry('r1', 'Remote Bank', testFixture('remote-entry'), '2026-12-10T00:00:00.000Z')
     );
-    const { envelope: remoteEnv } = await createVaultEnvelope(
+    const { envelope: pcEnv, session: pcSession } = await createVaultEnvelope(
       testFixture('remote-key'),
-      remoteVault,
+      pcVault,
       FAST_TEST_KDF
     );
-    await provider.createVaultFile(JSON.stringify(remoteEnv));
+    await storagePc.saveCurrentEnvelope(pcEnv);
+    const pcInitOutcome = await syncPc.syncNow(pcSession, pcVault);
+    expect(pcInitOutcome.status).toBe('synced');
 
-    const localVault = createEmptyVaultData();
-    localVault.entries.push(
+    // 2. Phone creates a separate vault locally and connects to the same Drive
+    let phoneVault = createEmptyVaultData('2026-12-11T00:00:00.000Z');
+    phoneVault.entries.push(
       makeEntry('l1', 'Local Email', testFixture('local-entry'), '2026-12-11T00:00:00.000Z')
     );
-    const { envelope: localEnv, session: localSession } = await createVaultEnvelope(
+    const { envelope: phoneEnv, session: phoneInitialSession } = await createVaultEnvelope(
       testFixture('local-key'),
-      localVault,
+      phoneVault,
       FAST_TEST_KDF
     );
-    await storageLocal.saveCurrentEnvelope(localEnv);
+    await storagePhone.saveCurrentEnvelope(phoneEnv);
 
-    const outcome = await syncManager.syncNow(localSession, localVault);
+    const outcome = await syncPhone.syncNow(phoneInitialSession, phoneVault);
     expect(outcome.status).toBe('vault_mismatch');
 
+    let phoneUnifiedSession = phoneInitialSession;
     if (outcome.status === 'vault_mismatch') {
-      const merged = await syncManager.mergeMismatchedRemoteVault(
-        localSession,
-        localVault,
+      const merged = await syncPhone.mergeMismatchedRemoteVault(
+        phoneVault,
         outcome.remoteEnvelope,
         outcome.remoteMeta,
         testFixture('remote-key')
       );
+      phoneVault = merged.data;
+      phoneUnifiedSession = merged.session;
+
       expect(merged.data.entries.map((e) => e.id).sort()).toEqual(['l1', 'r1']);
       expect(merged.syncMeta.pendingChanges).toBe(false);
+      // Merged vault keeps Drive/PC vaultId so PC does not see a mismatch later
+      expect(merged.envelope.vaultId).toBe(pcSession.vaultId);
+      expect(merged.session.vaultId).toBe(pcSession.vaultId);
     }
+
+    // 3. PC reconnects / syncs later -> should merge cleanly with zero vault_mismatch
+    const pcFollowUp = await syncPc.syncNow(pcSession, pcVault);
+    expect(pcFollowUp.status).toBe('synced');
+    if (pcFollowUp.status === 'synced') {
+      expect(pcFollowUp.vaultData.entries.map((e) => e.id).sort()).toEqual(['l1', 'r1']);
+    }
+
+    // 4. Phone reconnects / syncs again -> also zero vault_mismatch
+    const phoneFollowUp = await syncPhone.syncNow(phoneUnifiedSession, phoneVault);
+    expect(phoneFollowUp.status).toBe('synced');
   });
 });

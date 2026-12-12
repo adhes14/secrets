@@ -403,7 +403,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 aria-label={t('sidebar.syncNowAria')}
                 title={t('sidebar.syncNowTitle')}
                 disabled={syncStatus === 'syncing'}
-                onClick={() => void syncNow()}
+                onClick={() => void syncNow({ allowInteractiveReauth: true })}
               >
                 <RefreshCw size={14} />
               </button>
