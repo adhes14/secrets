@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   ChevronDown,
   ChevronUp,
   Cloud,
@@ -13,6 +14,7 @@ import {
 import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
 import type { DriveFileMeta } from '../types/sync';
+import { GoogleDriveTutorial } from './GoogleDriveTutorial';
 
 function renderRich(template: string, nodes: Record<string, React.ReactNode>): React.ReactNode {
   const parts = template.split(/(\{[a-zA-Z0-9_]+\})/g);
@@ -48,7 +50,8 @@ export const SyncView: React.FC = () => {
   const { t, formatDateTime, formatTime, translateError } = useI18n();
 
   const [clientIdDraft, setClientIdDraft] = useState(appPrefs.googleClientId || effectiveClientId);
-  const [showGuide, setShowGuide] = useState(false);
+  const [showGuide, setShowGuide] = useState(() => !effectiveClientId && !syncMeta.driveConnected);
+  const clientIdInputRef = useRef<HTMLInputElement>(null);
   const [mismatchPassword, setMismatchPassword] = useState('');
   const [mismatchBusy, setMismatchBusy] = useState(false);
 
@@ -176,6 +179,7 @@ export const SyncView: React.FC = () => {
           </label>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <input
+              ref={clientIdInputRef}
               id="sync-google-client-id"
               type="text"
               className="input mono"
@@ -332,47 +336,39 @@ export const SyncView: React.FC = () => {
         )}
       </section>
 
-      <section className="card">
+      <section className="card" aria-labelledby="toggle-oauth-guide-btn">
         <button
           type="button"
           id="toggle-oauth-guide-btn"
-          className="btn btn-ghost"
-          style={{ justifyContent: 'space-between' }}
+          className="tutorial-toggle-btn"
+          aria-expanded={showGuide}
           onClick={() => setShowGuide((v) => !v)}
         >
-          <span>{t('sync.oauthGuideToggle')}</span>
-          {showGuide ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          <span className="tutorial-toggle-left">
+            <span className="tutorial-toggle-icon" aria-hidden="true">
+              <BookOpen size={17} />
+            </span>
+            <span>
+              <span className="tutorial-toggle-title">{t('sync.oauthGuideToggle')}</span>
+              <span className="tutorial-toggle-sub">{t('sync.oauthGuideSubtext')}</span>
+            </span>
+          </span>
+          {showGuide ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
         </button>
 
         {showGuide && (
-          <ol style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, color: 'var(--text-secondary)' }}>
-            <li>{t('sync.oauthGuideStep1')}</li>
-            <li>
-              {renderRich(t('sync.oauthGuideStep2'), {
-                api: <strong>{t('sync.oauthGuideStep2Api')}</strong>,
-                path: <em>{t('sync.oauthGuideStep2Path')}</em>,
-              })}
-            </li>
-            <li>
-              {renderRich(t('sync.oauthGuideStep3'), {
-                screen: <strong>{t('sync.oauthGuideStep3Screen')}</strong>,
-                scope: <code>https://www.googleapis.com/auth/drive.appdata</code>,
-              })}
-            </li>
-            <li>
-              {renderRich(t('sync.oauthGuideStep4'), {
-                creds: <em>{t('sync.oauthGuideStep4Creds')}</em>,
-                type: <strong>{t('sync.oauthGuideStep4Type')}</strong>,
-                origin: <code>http://localhost:5173</code>,
-                origins: <strong>{t('sync.oauthGuideStep4Origins')}</strong>,
-              })}
-            </li>
-            <li>
-              {renderRich(t('sync.oauthGuideStep5'), {
-                action: <strong>{t('sync.connectDrive')}</strong>,
-              })}
-            </li>
-          </ol>
+          <GoogleDriveTutorial
+            connectButtonLabel={
+              syncMeta.driveConnected ? t('sync.reconnectDrive') : t('sync.connectDrive')
+            }
+            onGoToInput={() => {
+              const input = clientIdInputRef.current;
+              if (input) {
+                input.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+                input.focus();
+              }
+            }}
+          />
         )}
       </section>
 

@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { AlertTriangle, Cloud, Eye, EyeOff, FileUp, Shield } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { AlertTriangle, BookOpen, Cloud, Eye, EyeOff, FileUp, Shield, X } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
+import { GoogleDriveTutorial } from './GoogleDriveTutorial';
 import { LanguageSelector } from './LanguageSelector';
 import { StrengthMeter } from './StrengthMeter';
 
@@ -23,6 +24,8 @@ export const OnboardingView: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
 
   const [clientId, setClientId] = useState(effectiveClientId);
+  const [showDriveTutorial, setShowDriveTutorial] = useState(false);
+  const driveClientIdInputRef = useRef<HTMLInputElement>(null);
   const [importJson, setImportJson] = useState('');
   const [importFileName, setImportFileName] = useState('');
 
@@ -247,6 +250,17 @@ export const OnboardingView: React.FC = () => {
               </span>
             </div>
 
+            <button
+              type="button"
+              id="onboarding-open-drive-tutorial-btn"
+              className="btn btn-sm"
+              style={{ alignSelf: 'flex-start' }}
+              onClick={() => setShowDriveTutorial(true)}
+            >
+              <BookOpen size={14} />
+              {t('onboarding.driveTutorialBtn')}
+            </button>
+
             {!isOnline && (
               <div className="callout callout-warning">
                 <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -259,6 +273,7 @@ export const OnboardingView: React.FC = () => {
                 {t('onboarding.driveClientIdLabel')}
               </label>
               <input
+                ref={driveClientIdInputRef}
                 id="onboarding-drive-client-id"
                 type="text"
                 className="input mono"
@@ -368,6 +383,41 @@ export const OnboardingView: React.FC = () => {
           </form>
         )}
       </section>
+
+      {showDriveTutorial && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="onboarding-drive-tutorial-title"
+        >
+          <div className="modal-card modal-wide">
+            <div className="modal-header">
+              <h2 id="onboarding-drive-tutorial-title" className="modal-title">
+                {t('onboarding.driveTutorialModalTitle')}
+              </h2>
+              <button
+                type="button"
+                id="close-onboarding-drive-tutorial-btn"
+                className="icon-btn"
+                aria-label={t('common.close')}
+                onClick={() => setShowDriveTutorial(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <GoogleDriveTutorial
+              connectButtonLabel={t('onboarding.driveSubmit')}
+              onGoToInput={() => {
+                setShowDriveTutorial(false);
+                window.setTimeout(() => {
+                  driveClientIdInputRef.current?.focus();
+                }, 0);
+              }}
+            />
+          </div>
+        </div>
+      )}
     </main>
   );
 };

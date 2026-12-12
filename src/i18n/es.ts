@@ -60,6 +60,8 @@ export const es: TranslationDict = {
   'onboarding.errorMissingClientId': 'Ingresa tu ID de cliente OAuth de Google.',
   'onboarding.errorMissingDrivePassword': 'Ingresa la contraseña maestra de tu bóveda en Google Drive.',
   'onboarding.errorDriveRestoreFailed': 'No se pudo restaurar desde Google Drive.',
+  'onboarding.driveTutorialBtn': '¿Primera vez? Ver tutorial paso a paso',
+  'onboarding.driveTutorialModalTitle': 'Configurar sincronización con Google Drive',
   'onboarding.importDescription':
     'Restaura tu bóveda localmente desde un archivo de respaldo cifrado {ext}. Funciona 100% sin conexión.',
   'onboarding.importFileLabel': 'Archivo de respaldo cifrado (.vault.json)',
@@ -313,27 +315,99 @@ export const es: TranslationDict = {
   'sync.snapshotModified': 'Modificado el {date}',
   'sync.listBackupsFailed': 'No se pudieron listar los respaldos diarios.',
   'sync.restoreBackupFailed': 'No se pudo restaurar el respaldo.',
-  'sync.oauthGuideToggle': 'Cómo configurar un ID de cliente OAuth gratuito en Google Cloud',
-  'sync.oauthGuideStep1':
-    'Abre Google Cloud Console y crea un proyecto nuevo (nivel gratuito, no requiere facturación).',
-  'sync.oauthGuideStep2': 'Habilita la {api} en {path}.',
-  'sync.oauthGuideStep2Api': 'Google Drive API',
-  'sync.oauthGuideStep2Path': 'APIs y servicios → Biblioteca',
-  'sync.oauthGuideStep3':
-    'Configura la {screen} (Externo), agrega el alcance {scope} y añade tu cuenta de Google en Usuarios de prueba.',
-  'sync.oauthGuideStep3Screen': 'Pantalla de consentimiento de OAuth',
-  'sync.oauthGuideStep4':
-    'Ve a {creds}, elige {type} y añade el origen de tu aplicación (por ejemplo {origin} o tu dominio estático) en {origins}.',
-  'sync.oauthGuideStep4Creds': 'Credenciales → Crear credenciales → ID de cliente de OAuth',
-  'sync.oauthGuideStep4Type': 'Aplicación web',
-  'sync.oauthGuideStep4Origins': 'Orígenes de JavaScript autorizados',
-  'sync.oauthGuideStep5': 'Pega el Client ID generado arriba y haz clic en {action}.',
+  'sync.oauthGuideToggle': 'Tutorial paso a paso: cómo configurar Google Drive',
+  'sync.oauthGuideSubtext':
+    'Crea tu propia clave gratuita en Google Cloud (~3–5 min) para sincronizar directamente con tu Drive sin servidores intermedios.',
   'sync.restoreSnapshotTitle': 'Restaurar {name}',
   'sync.snapshotPasswordLabel': 'Contraseña maestra de la instantánea',
   'sync.snapshotModeLabel': 'Modo de restauración',
   'sync.snapshotModeMerge': 'Combinar con la bóveda actual (recomendado)',
   'sync.snapshotModeReplace': 'Reemplazar la bóveda actual',
   'sync.restoreSnapshotBtn': 'Restaurar instantánea',
+
+  // Google Drive Setup Tutorial
+  'driveGuide.heroTitle': 'Conecta tu propio Google Drive en pocos minutos',
+  'driveGuide.heroBody':
+    'Secrets no usa servidores propios para guardar tus contraseñas. Al crear tu propio ID de cliente OAuth en Google Cloud, tu navegador se comunica directamente con tu Google Drive de forma 100% privada y gratuita.',
+  'driveGuide.badgeFree': '100% gratis (sin tarjeta)',
+  'driveGuide.badgeTime': '~3 a 5 minutos',
+  'driveGuide.badgeOnce': 'Se configura una sola vez',
+  'driveGuide.badgePrivacy': 'Solo carpeta oculta appDataFolder',
+  'driveGuide.openConsoleBtn': 'Abrir Google Cloud Console',
+  'driveGuide.progressLabel': 'Progreso: {done} de {total} pasos completados',
+  'driveGuide.progressAllDone': '¡Todo listo! Ya puedes pegar tu Client ID y conectar.',
+  'driveGuide.markStepAria': 'Marcar paso {step} como completado',
+  'driveGuide.copyBtn': 'Copiar',
+  'driveGuide.copiedBtn': '¡Copiado!',
+  'driveGuide.copyScopeLabel': 'Alcance de Drive',
+  'driveGuide.copyOriginLabel': 'Origen de la app',
+  'driveGuide.step1Title': 'Crea un proyecto gratuito en Google Cloud',
+  'driveGuide.step1Body':
+    'Inicia sesión en {console} con tu cuenta de Google. Haz clic en el selector de proyectos (arriba a la izquierda) y pulsa {newProject}. Ponle un nombre fácil de recordar (por ejemplo {example}) y pulsa {create}. Asegúrate de seleccionarlo cuando termine.',
+  'driveGuide.step1Console': 'Google Cloud Console',
+  'driveGuide.step1NewProject': 'Proyecto nuevo',
+  'driveGuide.step1Create': 'Crear',
+  'driveGuide.step1Tip':
+    'No necesitas activar facturación ni ingresar ninguna tarjeta de crédito: el acceso estándar a Google Drive API es gratuito.',
+  'driveGuide.step2Title': 'Habilita la API de Google Drive',
+  'driveGuide.step2Body':
+    'Abre el menú lateral (☰) y ve a {path}, o busca {api} en la barra superior. Ábrela y haz clic en el botón {enable}.',
+  'driveGuide.step2Path': 'APIs y servicios → Biblioteca',
+  'driveGuide.step2Api': 'Google Drive API',
+  'driveGuide.step2Enable': 'Habilitar',
+  'driveGuide.step3Title': 'Configura la pantalla de consentimiento (OAuth)',
+  'driveGuide.step3Body':
+    'En el menú lateral ve a {path} (en la interfaz nueva aparece como {altPath}). Pulsa {start}, escribe {appName} como nombre de la app, elige tu correo de soporte, selecciona {external} como tipo de público y añade tu correo de contacto.',
+  'driveGuide.step3Path': 'APIs y servicios → Pantalla de consentimiento de OAuth',
+  'driveGuide.step3AltPath': 'Google Auth Platform → Overview / Branding',
+  'driveGuide.step3Start': 'Comenzar / Configurar',
+  'driveGuide.step3External': 'Externo (External)',
+  'driveGuide.step4Title': 'Añade el permiso privado (Scope appDataFolder)',
+  'driveGuide.step4Body':
+    'Abre la sección {section} y pulsa {action}. Pega el siguiente permiso en el filtro o en {manual}, pulsa Añadir a la tabla, luego Actualizar y Guardar:',
+  'driveGuide.step4Section': 'Acceso a los datos / Permisos (Scopes)',
+  'driveGuide.step4Action': 'Agregar o quitar permisos',
+  'driveGuide.step4Manual': 'Agregar permisos manualmente',
+  'driveGuide.step4Tip':
+    'Privacidad garantizada: este permiso especial solo deja que Secrets lea y escriba en su propia carpeta oculta. Nunca puede ver tus archivos, documentos ni fotos personales de Drive.',
+  'driveGuide.step5Title': 'Agrega tu cuenta como Usuario de prueba',
+  'driveGuide.step5Body':
+    'Ve a {section}. Mantén el estado de publicación en {testing} (así no necesitas enviar la app a revisión de Google). En {testUsers}, pulsa {addUsers}, ingresa tu correo de Google (y cualquier otra cuenta con la que quieras sincronizar) y guarda.',
+  'driveGuide.step5Section': 'Público (Audience / Test users)',
+  'driveGuide.step5Testing': 'En pruebas (Testing)',
+  'driveGuide.step5TestUsers': 'Usuarios de prueba',
+  'driveGuide.step5AddUsers': '+ Add users',
+  'driveGuide.step5Tip':
+    'Muy importante: si omites este paso, Google mostrará "Acceso bloqueado (Error 403: access_denied)" al intentar iniciar sesión.',
+  'driveGuide.step6Title': 'Crea el ID de cliente web OAuth 2.0',
+  'driveGuide.step6Body':
+    'Ve a {path}. En Tipo de aplicación elige {webApp} y ponle un nombre (ej. {name}). Luego baja hasta {origins}, pulsa {addUri} y pega exactamente este origen actual de tu aplicación:',
+  'driveGuide.step6Path': 'Clientes (o Credenciales → Crear credenciales → ID de cliente de OAuth)',
+  'driveGuide.step6WebApp': 'Aplicación web (Web application)',
+  'driveGuide.step6Origins': 'Orígenes de JavaScript autorizados',
+  'driveGuide.step6AddUri': '+ Agregar URI',
+  'driveGuide.step6OriginWarning':
+    'Pega solo el origen (sin barra "/" al final y sin rutas como /secrets/). Deja "URIs de redireccionamiento autorizados" vacío. Si también usas la app en desarrollo local, puedes añadir {local} como segundo URI.',
+  'driveGuide.step7Title': 'Copia tu Client ID y conéctate',
+  'driveGuide.step7Body':
+    'Al pulsar Crear, Google mostrará tu {clientId} (termina en {suffix}). No necesitas el Client Secret. Pégalo en el campo de configuración de Secrets, guárdalo y haz clic en {connectBtn}.',
+  'driveGuide.step7ClientId': 'Client ID',
+  'driveGuide.step7Tip':
+    'Cuando se abra la ventana de Google, si aparece un aviso de "Google no verificó esta app" (normal para apps personales en modo prueba), haz clic en Continuar (o Configuración avanzada → Ir a Secrets) y acepta el permiso.',
+  'driveGuide.goToInputBtn': 'Ir a pegar mi Client ID',
+  'driveGuide.faqTitle': 'Solución de problemas frecuentes',
+  'driveGuide.faq1Q': 'Error 400: origin_mismatch o redirect_uri_mismatch',
+  'driveGuide.faq1A':
+    'Verifica que añadiste el origen exacto en "Orígenes de JavaScript autorizados" (sin "/" al final ni rutas adicionales). Google Cloud puede tardar entre 1 y 5 minutos en aplicar cambios recientes.',
+  'driveGuide.faq2Q': 'Error 403: access_denied (Acceso bloqueado)',
+  'driveGuide.faq2A':
+    'Tu correo de Google debe estar agregado en Público → Usuarios de prueba mientras la app esté en estado "En pruebas (Testing)".',
+  'driveGuide.faq3Q': 'La ventana emergente se bloquea o no carga',
+  'driveGuide.faq3A':
+    'Permite ventanas emergentes (popups) para este sitio en tu navegador y asegúrate de que ningún bloqueador de rastreadores esté bloqueando accounts.google.com.',
+  'driveGuide.faq4Q': '¿Tengo que repetir esto en mi teléfono u otra computadora?',
+  'driveGuide.faq4A':
+    '¡No! Puedes reutilizar exactamente el mismo Client ID en todos tus dispositivos siempre que accedas desde el mismo origen web autorizado.',
 
   // Conflict Resolver Modal
   'conflict.title': 'Resolver conflicto de sincronización',

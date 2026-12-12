@@ -58,6 +58,8 @@ export const en = {
   'onboarding.errorMissingClientId': 'Enter your Google OAuth Client ID.',
   'onboarding.errorMissingDrivePassword': 'Enter the master password for your Google Drive vault.',
   'onboarding.errorDriveRestoreFailed': 'Failed to restore from Google Drive.',
+  'onboarding.driveTutorialBtn': 'First time? View step-by-step tutorial',
+  'onboarding.driveTutorialModalTitle': 'Set Up Google Drive Sync',
   'onboarding.importDescription':
     'Restore your vault locally from an encrypted {ext} backup file. Works 100% offline.',
   'onboarding.importFileLabel': 'Encrypted Backup File (.vault.json)',
@@ -311,29 +313,99 @@ export const en = {
   'sync.snapshotModified': 'Modified {date}',
   'sync.listBackupsFailed': 'Failed to list daily backups.',
   'sync.restoreBackupFailed': 'Failed to restore backup.',
-  'sync.oauthGuideToggle': 'How to set up a free Google Cloud OAuth Client ID',
-  'sync.oauthGuideStep1':
-    'Open Google Cloud Console and create a new project (free tier, no billing required).',
-  'sync.oauthGuideStep2':
-    'Enable the {api} under {path}.',
-  'sync.oauthGuideStep2Api': 'Google Drive API',
-  'sync.oauthGuideStep2Path': 'APIs & Services → Library',
-  'sync.oauthGuideStep3':
-    'Configure the {screen} (External), add the scope {scope}, and add your Google account under Test Users.',
-  'sync.oauthGuideStep3Screen': 'OAuth consent screen',
-  'sync.oauthGuideStep4':
-    'Go to {creds}, pick {type}, and add your app origin (for example {origin} or your static hosting domain) to {origins}.',
-  'sync.oauthGuideStep4Creds': 'Credentials → Create Credentials → OAuth client ID',
-  'sync.oauthGuideStep4Type': 'Web application',
-  'sync.oauthGuideStep4Origins': 'Authorized JavaScript origins',
-  'sync.oauthGuideStep5':
-    'Paste the generated Client ID above and click {action}.',
+  'sync.oauthGuideToggle': 'Step-by-step tutorial: how to set up Google Drive',
+  'sync.oauthGuideSubtext':
+    'Create your own free Google Cloud key (~3–5 min) to sync directly with your Drive with zero intermediary servers.',
   'sync.restoreSnapshotTitle': 'Restore {name}',
   'sync.snapshotPasswordLabel': 'Snapshot Master Password',
   'sync.snapshotModeLabel': 'Restore Mode',
   'sync.snapshotModeMerge': 'Merge into current vault (recommended)',
   'sync.snapshotModeReplace': 'Replace current vault',
   'sync.restoreSnapshotBtn': 'Restore Snapshot',
+
+  // Google Drive Setup Tutorial
+  'driveGuide.heroTitle': 'Connect your own Google Drive in just a few minutes',
+  'driveGuide.heroBody':
+    'Secrets has no central servers storing your passwords. By creating your own OAuth Client ID in Google Cloud, your browser talks directly to your Google Drive—100% private and free.',
+  'driveGuide.badgeFree': '100% free (no credit card)',
+  'driveGuide.badgeTime': '~3 to 5 minutes',
+  'driveGuide.badgeOnce': 'One-time setup',
+  'driveGuide.badgePrivacy': 'Hidden appDataFolder only',
+  'driveGuide.openConsoleBtn': 'Open Google Cloud Console',
+  'driveGuide.progressLabel': 'Progress: {done} of {total} steps completed',
+  'driveGuide.progressAllDone': 'All set! You can now paste your Client ID and connect.',
+  'driveGuide.markStepAria': 'Mark step {step} as completed',
+  'driveGuide.copyBtn': 'Copy',
+  'driveGuide.copiedBtn': 'Copied!',
+  'driveGuide.copyScopeLabel': 'Drive scope',
+  'driveGuide.copyOriginLabel': 'App origin',
+  'driveGuide.step1Title': 'Create a free Google Cloud project',
+  'driveGuide.step1Body':
+    'Sign in to {console} with your Google account. Click the project selector at the top left, choose {newProject}, give it a recognizable name (such as {example}), and click {create}. Make sure the new project is selected once created.',
+  'driveGuide.step1Console': 'Google Cloud Console',
+  'driveGuide.step1NewProject': 'New Project',
+  'driveGuide.step1Create': 'Create',
+  'driveGuide.step1Tip':
+    'You do not need to enable billing or enter a credit card—standard Google Drive API usage is free.',
+  'driveGuide.step2Title': 'Enable the Google Drive API',
+  'driveGuide.step2Body':
+    'Open the left navigation menu (☰) and go to {path}, or search for {api} in the top search bar. Open it and click {enable}.',
+  'driveGuide.step2Path': 'APIs & Services → Library',
+  'driveGuide.step2Api': 'Google Drive API',
+  'driveGuide.step2Enable': 'Enable',
+  'driveGuide.step3Title': 'Configure the OAuth consent screen',
+  'driveGuide.step3Body':
+    'In the left menu, go to {path} (in the newer console layout this appears as {altPath}). Click {start}, enter {appName} as the app name, pick your support email, select {external} as the audience/user type, and add your contact email.',
+  'driveGuide.step3Path': 'APIs & Services → OAuth consent screen',
+  'driveGuide.step3AltPath': 'Google Auth Platform → Overview / Branding',
+  'driveGuide.step3Start': 'Get started / Create',
+  'driveGuide.step3External': 'External',
+  'driveGuide.step4Title': 'Add the private appDataFolder scope',
+  'driveGuide.step4Body':
+    'Open the {section} section and click {action}. Paste the scope below into the filter or {manual}, click Add to table, then Update and Save:',
+  'driveGuide.step4Section': 'Data Access / Scopes',
+  'driveGuide.step4Action': 'Add or remove scopes',
+  'driveGuide.step4Manual': 'Manually add scopes',
+  'driveGuide.step4Tip':
+    'Privacy guarantee: this special scope only lets Secrets read and write its own hidden app folder. It can never access your personal Drive files, docs, or photos.',
+  'driveGuide.step5Title': 'Add your Google account as a Test User',
+  'driveGuide.step5Body':
+    'Go to {section}. Keep the publishing status set to {testing} (so you do not need Google app verification). Under {testUsers}, click {addUsers}, enter your Google email address (and any other account you want to sync with), and save.',
+  'driveGuide.step5Section': 'Audience / Test users',
+  'driveGuide.step5Testing': 'Testing',
+  'driveGuide.step5TestUsers': 'Test users',
+  'driveGuide.step5AddUsers': '+ Add users',
+  'driveGuide.step5Tip':
+    'Important: skipping this step causes "Access blocked (Error 403: access_denied)" when you try to sign in.',
+  'driveGuide.step6Title': 'Create the OAuth 2.0 Web Client ID',
+  'driveGuide.step6Body':
+    'Go to {path}. Set Application type to {webApp} and give it a name (e.g. {name}). Scroll to {origins}, click {addUri}, and paste your exact current app origin below:',
+  'driveGuide.step6Path': 'Clients (or Credentials → Create Credentials → OAuth client ID)',
+  'driveGuide.step6WebApp': 'Web application',
+  'driveGuide.step6Origins': 'Authorized JavaScript origins',
+  'driveGuide.step6AddUri': '+ Add URI',
+  'driveGuide.step6OriginWarning':
+    'Paste only the origin (no trailing "/" and no subpath like /secrets/). Leave "Authorized redirect URIs" empty. If you also run locally, you can add {local} as a second URI.',
+  'driveGuide.step7Title': 'Copy your Client ID and connect',
+  'driveGuide.step7Body':
+    'After clicking Create, Google shows your {clientId} (it ends with {suffix}). You do not need the Client Secret. Paste it into Secrets, save it, and click {connectBtn}.',
+  'driveGuide.step7ClientId': 'Client ID',
+  'driveGuide.step7Tip':
+    'When Google’s popup opens, if you see "Google hasn’t verified this app" (normal for your own Testing app), click Continue (or Advanced → Go to Secrets) and allow the permission.',
+  'driveGuide.goToInputBtn': 'Go paste my Client ID',
+  'driveGuide.faqTitle': 'Troubleshooting common issues',
+  'driveGuide.faq1Q': 'Error 400: origin_mismatch or redirect_uri_mismatch',
+  'driveGuide.faq1A':
+    'Make sure the exact origin (with no trailing "/" or subpath) is under "Authorized JavaScript origins", not Redirect URIs. Google Cloud changes can take 1–5 minutes to take effect.',
+  'driveGuide.faq2Q': 'Error 403: access_denied (Access blocked)',
+  'driveGuide.faq2A':
+    'Your Google email must be listed under Audience → Test users while the app status is set to "Testing".',
+  'driveGuide.faq3Q': 'Sign-in popup is blocked or fails to load',
+  'driveGuide.faq3A':
+    'Allow popups for this site in your browser and check that content/tracker blockers are not blocking accounts.google.com.',
+  'driveGuide.faq4Q': 'Do I need to repeat this on my phone or another PC?',
+  'driveGuide.faq4A':
+    'No! You can reuse the exact same Client ID across all your devices as long as you access Secrets from the same authorized web origin.',
 
   // Conflict Resolver Modal
   'conflict.title': 'Resolve Sync Conflict',
