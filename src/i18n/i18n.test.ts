@@ -77,5 +77,9 @@ describe('i18n', () => {
     const keyWrapErr = new RemoteKeyWrapChangedError();
     expect(translateError(keyWrapErr, 'es', 'sidebar.syncStatus.error')).toContain('dispositivo');
     expect(translateError(keyWrapErr, 'it', 'sidebar.syncStatus.error')).toContain('dispositivo');
+
+    const persistedKeyWrapErr = new Error(keyWrapErr.message);
+    expect(translateError(persistedKeyWrapErr, 'es', 'sidebar.syncStatus.error')).toContain('dispositivo');
+    expect(translateError(persistedKeyWrapErr, 'it', 'sidebar.syncStatus.error')).toContain('dispositivo');
   });
 });

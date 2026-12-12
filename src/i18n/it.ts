@@ -352,6 +352,18 @@ export const it: TranslationDict = {
   'sync.mismatchMergeBtn': 'Decifra e unisci entrambe le casseforti',
   'sync.mismatchAdoptBtn': 'Adotta cassaforte Drive (Sostituisci locale)',
   'sync.mismatchError': 'Impossibile sbloccare la cassaforte remota su Drive.',
+  'sync.remoteKeyTitle': 'Password principale modificata su un altro dispositivo',
+  'sync.remoteKeyBody':
+    'La tua cassaforte su Google Drive è stata aggiornata con una nuova password principale da un altro dispositivo. Inserisci la password principale aggiornata per sincronizzare questo dispositivo.',
+  'sync.remoteKeyMergeNote':
+    'Sblocca e sincronizza conserva eventuali modifiche locali non sincronizzate con un merge a 3 vie e aggiorna questo dispositivo alla nuova password principale.',
+  'sync.remoteKeyPasswordLabel': 'Password principale aggiornata',
+  'sync.remoteKeyPasswordPlaceholder': 'Inserisci la nuova password principale',
+  'sync.remoteKeyMissingPassword': 'Inserisci la password principale aggiornata per continuare.',
+  'sync.remoteKeySyncBtn': 'Sblocca e sincronizza',
+  'sync.remoteKeyAdoptBtn': 'Adotta cassaforte Drive (Sostituisci locale)',
+  'sync.remoteKeyBusy': 'Sblocco e sincronizzazione...',
+  'sync.remoteKeyError': 'Impossibile sbloccare la cassaforte su Drive con questa password principale.',
   'sync.snapshotsTitle': 'Snapshot crittografati a rotazione di 7 giorni',
   'sync.snapshotsSubtitle':
     'Snapshot giornalieri automatici salvati crittografati su Drive insieme alla cassaforte principale.',
@@ -573,6 +585,8 @@ export const it: TranslationDict = {
   'toast.driveDisconnected': 'Disconnesso da Google Drive. La cassaforte locale resta intatta.',
   'toast.driveAdopted': 'Cassaforte adottata da Google Drive.',
   'toast.driveMerged': 'Casseforti locale e di Google Drive unite.',
+  'toast.remoteKeyUpdated':
+    'Password principale aggiornata su questo dispositivo e sincronizzata con Google Drive.',
   'toast.dailyBackupRestored': 'Backup giornaliero ripristinato.',
 
   // Domain & Crypto Errors

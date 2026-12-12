@@ -352,6 +352,18 @@ export const es: TranslationDict = {
   'sync.mismatchMergeBtn': 'Descifrar y combinar ambas bóvedas',
   'sync.mismatchAdoptBtn': 'Adoptar bóveda de Drive (Reemplazar local)',
   'sync.mismatchError': 'No se pudo desbloquear la bóveda remota en Drive.',
+  'sync.remoteKeyTitle': 'La contraseña maestra cambió en otro dispositivo',
+  'sync.remoteKeyBody':
+    'Tu bóveda en Google Drive se actualizó con una nueva contraseña maestra desde otro dispositivo. Ingresa la contraseña maestra actualizada para sincronizar este dispositivo.',
+  'sync.remoteKeyMergeNote':
+    'Desbloquear y sincronizar conserva tus cambios locales pendientes mediante una fusión de 3 vías y actualiza este dispositivo con tu nueva contraseña maestra.',
+  'sync.remoteKeyPasswordLabel': 'Contraseña maestra actualizada',
+  'sync.remoteKeyPasswordPlaceholder': 'Ingresa tu nueva contraseña maestra',
+  'sync.remoteKeyMissingPassword': 'Ingresa tu contraseña maestra actualizada para continuar.',
+  'sync.remoteKeySyncBtn': 'Desbloquear y sincronizar',
+  'sync.remoteKeyAdoptBtn': 'Adoptar bóveda de Drive (Reemplazar local)',
+  'sync.remoteKeyBusy': 'Desbloqueando y sincronizando...',
+  'sync.remoteKeyError': 'No se pudo desbloquear la bóveda de Drive con esa contraseña maestra.',
   'sync.snapshotsTitle': 'Instantáneas cifradas de los últimos 7 días',
   'sync.snapshotsSubtitle':
     'Copias diarias automáticas guardadas cifradas en Drive junto a tu bóveda principal.',
@@ -573,6 +585,8 @@ export const es: TranslationDict = {
   'toast.driveDisconnected': 'Desconectado de Google Drive. La bóveda local sigue intacta.',
   'toast.driveAdopted': 'Bóveda adoptada desde Google Drive.',
   'toast.driveMerged': 'Bóveda local y de Google Drive combinadas.',
+  'toast.remoteKeyUpdated':
+    'Contraseña maestra actualizada en este dispositivo y sincronizada con Google Drive.',
   'toast.dailyBackupRestored': 'Respaldo diario restaurado.',
 
   // Domain & Crypto Errors

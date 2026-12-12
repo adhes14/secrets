@@ -350,6 +350,18 @@ export const en = {
   'sync.mismatchMergeBtn': 'Decrypt & Merge Both Vaults',
   'sync.mismatchAdoptBtn': 'Adopt Drive Vault (Replace Local)',
   'sync.mismatchError': 'Could not unlock remote Drive vault.',
+  'sync.remoteKeyTitle': 'Master Password Changed on Another Device',
+  'sync.remoteKeyBody':
+    'Your Google Drive vault was updated with a new master password on another device. Enter the updated master password to sync this device.',
+  'sync.remoteKeyMergeNote':
+    'Unlock & Sync preserves any unsynced local changes with a 3-way merge and updates this device to your new master password.',
+  'sync.remoteKeyPasswordLabel': 'Updated Master Password',
+  'sync.remoteKeyPasswordPlaceholder': 'Enter your new master password',
+  'sync.remoteKeyMissingPassword': 'Enter your updated master password to continue.',
+  'sync.remoteKeySyncBtn': 'Unlock & Sync',
+  'sync.remoteKeyAdoptBtn': 'Adopt Drive Vault (Replace Local)',
+  'sync.remoteKeyBusy': 'Unlocking & syncing...',
+  'sync.remoteKeyError': 'Could not unlock the Drive vault with that master password.',
   'sync.snapshotsTitle': 'Rolling 7-Day Encrypted Snapshots',
   'sync.snapshotsSubtitle':
     'Automatic daily snapshots stored encrypted in Drive alongside your main vault.',
@@ -571,6 +583,7 @@ export const en = {
   'toast.driveDisconnected': 'Disconnected from Google Drive. Local vault remains intact.',
   'toast.driveAdopted': 'Adopted vault from Google Drive.',
   'toast.driveMerged': 'Merged local and Google Drive vaults.',
+  'toast.remoteKeyUpdated': 'Master password updated on this device and synced with Google Drive.',
   'toast.dailyBackupRestored': 'Daily backup restored.',
 
   // Domain & Crypto Errors

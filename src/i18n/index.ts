@@ -151,6 +151,8 @@ export function translateError(
         return translate(lang, 'error.needsReauth');
       case 'Sync retried 3 times due to concurrent remote updates. Please try again.':
         return translate(lang, 'error.syncRetryLimit');
+      case 'Your master password was changed on another device. Unlock with your updated master password to sync.':
+        return translate(lang, 'error.remoteKeyWrapChanged');
       default:
         return err.message;
     }

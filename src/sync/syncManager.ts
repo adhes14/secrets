@@ -253,7 +253,17 @@ export class SyncManager {
         }
 
         if (remoteEnvelope.keyWrap.wrappedDek !== session.keyWrap.wrappedDek) {
-          throw new RemoteKeyWrapChangedError();
+          const errorMeta: SyncMeta = {
+            ...meta,
+            lastError: new RemoteKeyWrapChangedError().message,
+          };
+          await this.storage.saveSyncMeta(errorMeta);
+          return {
+            status: 'remote_key_changed',
+            remoteEnvelope,
+            remoteMeta,
+            syncMeta: errorMeta,
+          };
         }
 
         const remoteData = await decryptVaultDataWithSession(session, remoteEnvelope);
@@ -442,6 +452,124 @@ export class SyncManager {
       syncMeta: nextMeta,
       mergeSummary,
     };
+  }
+
+  async resolveRemoteKeyChangeMerge(
+    currentSession: UnlockedVaultSession,
+    localData: VaultData,
+    initialRemoteEnvelope: VaultEnvelope,
+    initialRemoteMeta: DriveFileMeta,
+    remotePassword: string
+  ): Promise<{
+    data: VaultData;
+    session: UnlockedVaultSession;
+    envelope: VaultEnvelope;
+    syncMeta: SyncMeta;
+    mergeSummary: MergeResult;
+  }> {
+    const baseEnvelope = await this.storage.getBaseEnvelope();
+    let baseData: VaultData | null = null;
+    if (
+      baseEnvelope &&
+      baseEnvelope.vaultId === currentSession.vaultId &&
+      baseEnvelope.keyWrap.wrappedDek === currentSession.keyWrap.wrappedDek
+    ) {
+      try {
+        baseData = await decryptVaultDataWithSession(currentSession, baseEnvelope);
+      } catch {
+        baseData = null;
+      }
+    }
+
+    let remoteEnvelope = initialRemoteEnvelope;
+    let remoteMeta = initialRemoteMeta;
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const { data: remoteData, session: remoteSession } = await unlockVaultEnvelope(
+        remoteEnvelope,
+        remotePassword
+      );
+      const currentMeta = await this.storage.getSyncMeta();
+      const nowIso = this.nowFn().toISOString();
+      const todayDateStr = nowIso.slice(0, 10);
+
+      const mergeSummary = mergeVaults(baseData, localData, remoteData, nowIso);
+      const remoteAlreadyMatches =
+        !currentMeta.pendingChanges && areVaultsSemanticallyEqual(mergeSummary.merged, remoteData);
+
+      if (remoteAlreadyMatches) {
+        await this.storage.saveCurrentEnvelope(remoteEnvelope);
+        await this.storage.saveBaseEnvelope(remoteEnvelope);
+
+        let nextMeta: SyncMeta = {
+          ...currentMeta,
+          driveConnected: true,
+          fileId: remoteMeta.id,
+          lastSyncedRevision: remoteMeta.revision,
+          lastSyncedAt: nowIso,
+          pendingChanges: false,
+          queuedAt: null,
+          lastError: null,
+        };
+        nextMeta = await this.ensureDailyBackup(remoteEnvelope, nextMeta, todayDateStr);
+        await this.storage.saveSyncMeta(nextMeta);
+
+        return {
+          data: remoteData,
+          session: remoteSession,
+          envelope: remoteEnvelope,
+          syncMeta: nextMeta,
+          mergeSummary,
+        };
+      }
+
+      const mergedEnvelope = await encryptVaultData(remoteSession, mergeSummary.merged);
+      try {
+        const updatedRemote = await this.provider.updateVaultFile(
+          remoteMeta.id,
+          JSON.stringify(mergedEnvelope),
+          remoteMeta.revision
+        );
+
+        await this.storage.saveCurrentEnvelope(mergedEnvelope);
+        await this.storage.saveBaseEnvelope(mergedEnvelope);
+
+        let nextMeta: SyncMeta = {
+          ...currentMeta,
+          driveConnected: true,
+          fileId: updatedRemote.id,
+          lastSyncedRevision: updatedRemote.revision,
+          lastSyncedAt: nowIso,
+          pendingChanges: false,
+          queuedAt: null,
+          lastError: null,
+        };
+        nextMeta = await this.ensureDailyBackup(mergedEnvelope, nextMeta, todayDateStr);
+        await this.storage.saveSyncMeta(nextMeta);
+
+        return {
+          data: mergeSummary.merged,
+          session: remoteSession,
+          envelope: mergedEnvelope,
+          syncMeta: nextMeta,
+          mergeSummary,
+        };
+      } catch (err) {
+        if (err instanceof OptimisticLockError) {
+          const freshMeta = await this.provider.getVaultFileMeta();
+          if (!freshMeta) {
+            throw err;
+          }
+          const rawFresh = await this.provider.downloadFile(freshMeta.id);
+          remoteEnvelope = parseVaultEnvelopeJson(rawFresh);
+          remoteMeta = freshMeta;
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    throw new Error('Sync retried 3 times due to concurrent remote updates. Please try again.');
   }
 
   async listDailyBackups(): Promise<DriveFileMeta[]> {

@@ -58,6 +58,11 @@ export interface VaultMismatchPrompt {
   remoteMeta: DriveFileMeta;
 }
 
+export interface RemoteKeyChangePrompt {
+  remoteEnvelope: VaultEnvelope;
+  remoteMeta: DriveFileMeta;
+}
+
 export type NewLoginInput = {
   type: 'login';
   title: string;
@@ -98,6 +103,7 @@ interface VaultContextValue {
   isOnline: boolean;
   driveAuthenticated: boolean;
   vaultMismatch: VaultMismatchPrompt | null;
+  remoteKeyChange: RemoteKeyChangePrompt | null;
   toasts: ToastMessage[];
   clipboardCountdown: number;
   clipboardLabel: string | null;
@@ -143,6 +149,9 @@ interface VaultContextValue {
   resolveVaultMismatchAdopt: (remotePassword: string) => Promise<void>;
   resolveVaultMismatchMerge: (remotePassword: string) => Promise<void>;
   dismissVaultMismatch: () => void;
+  resolveRemoteKeyChangeAdopt: (remotePassword: string) => Promise<void>;
+  resolveRemoteKeyChangeMerge: (remotePassword: string) => Promise<void>;
+  dismissRemoteKeyChange: () => void;
   listDriveDailyBackups: () => Promise<DriveFileMeta[]>;
   restoreDriveDailyBackup: (
     fileId: string,
@@ -171,6 +180,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isSyncing, setIsSyncing] = useState(false);
   const [driveAuthenticated, setDriveAuthenticated] = useState(() => googleDriveAuth.isAuthenticated());
   const [vaultMismatch, setVaultMismatch] = useState<VaultMismatchPrompt | null>(null);
+  const [remoteKeyChange, setRemoteKeyChange] = useState<RemoteKeyChangePrompt | null>(null);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [clipboardCountdown, setClipboardCountdown] = useState(0);
@@ -350,6 +360,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     vaultDataRef.current = null;
     setVaultData(null);
     setVaultMismatch(null);
+    setRemoteKeyChange(null);
     setLifecycle('locked');
   }, [setActiveSession]);
 
@@ -507,6 +518,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (outcome.status === 'synced') {
           setVaultData(outcome.vaultData);
           vaultDataRef.current = outcome.vaultData;
+          setRemoteKeyChange(null);
           if (outcome.mergeSummary && outcome.mergeSummary.conflictsCreated > 0) {
             notify(
               translate(lang, 'toast.syncedWithConflicts', {
@@ -530,6 +542,12 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             remoteMeta: outcome.remoteMeta,
           });
           notify(translate(lang, 'toast.vaultMismatch'), 'warning');
+        } else if (outcome.status === 'remote_key_changed') {
+          setRemoteKeyChange({
+            remoteEnvelope: outcome.remoteEnvelope,
+            remoteMeta: outcome.remoteMeta,
+          });
+          notify(translate(lang, 'error.remoteKeyWrapChanged'), 'warning');
         } else if (outcome.status === 'error') {
           notify(
             translateError(new Error(outcome.message), lang, 'sidebar.syncStatus.error'),
@@ -692,6 +710,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setVaultData(null);
     setSyncMeta(freshMeta);
     setVaultMismatch(null);
+    setRemoteKeyChange(null);
     setLifecycle('onboarding');
     notify(translate(resolvedLanguageRef.current, 'toast.vaultWiped'), 'info');
   }, [clearClipboardNow, notify, setActiveSession]);
@@ -984,8 +1003,24 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ),
         'success'
       );
+
+      if (
+        appPrefsRef.current.autoSyncOnUnlock &&
+        updatedMeta.driveConnected &&
+        isOnline &&
+        googleDriveAuth.isAuthenticated()
+      ) {
+        if (debounceSyncTimerRef.current !== null) {
+          window.clearTimeout(debounceSyncTimerRef.current);
+        }
+        debounceSyncTimerRef.current = window.setTimeout(() => {
+          if (appPrefsRef.current.autoSyncOnUnlock) {
+            void syncNow();
+          }
+        }, 4000);
+      }
     },
-    [notify, setActiveSession, syncManager]
+    [isOnline, notify, setActiveSession, syncManager, syncNow]
   );
 
   const exportVault = useCallback(async (masterPassword: string) => {
@@ -1067,6 +1102,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     await defaultVaultStorage.saveSyncMeta(nextMeta);
     setSyncMeta(nextMeta);
     setVaultMismatch(null);
+    setRemoteKeyChange(null);
     notify(translate(resolvedLanguageRef.current, 'toast.driveDisconnected'), 'info');
   }, [notify]);
 
@@ -1111,6 +1147,59 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const dismissVaultMismatch = useCallback(() => setVaultMismatch(null), []);
 
+  const resolveRemoteKeyChangeAdopt = useCallback(
+    async (remotePassword: string) => {
+      if (!remoteKeyChange) return;
+      const adopted = await syncManager.adoptRemoteVault(
+        remoteKeyChange.remoteEnvelope,
+        remoteKeyChange.remoteMeta,
+        remotePassword
+      );
+      setActiveSession(adopted.session);
+      vaultDataRef.current = adopted.data;
+      setVaultData(adopted.data);
+      setSyncMeta(adopted.syncMeta);
+      setRemoteKeyChange(null);
+      notify(translate(resolvedLanguageRef.current, 'toast.remoteKeyUpdated'), 'success');
+    },
+    [notify, remoteKeyChange, setActiveSession, syncManager]
+  );
+
+  const resolveRemoteKeyChangeMerge = useCallback(
+    async (remotePassword: string) => {
+      const session = sessionRef.current;
+      const current = vaultDataRef.current;
+      if (!remoteKeyChange || !session || !current) return;
+
+      const merged = await syncManager.resolveRemoteKeyChangeMerge(
+        session,
+        current,
+        remoteKeyChange.remoteEnvelope,
+        remoteKeyChange.remoteMeta,
+        remotePassword
+      );
+      setActiveSession(merged.session);
+      vaultDataRef.current = merged.data;
+      setVaultData(merged.data);
+      setSyncMeta(merged.syncMeta);
+      setRemoteKeyChange(null);
+      const lang = resolvedLanguageRef.current;
+      if (merged.mergeSummary.conflictsCreated > 0) {
+        notify(
+          translate(lang, 'toast.syncedWithConflicts', {
+            count: merged.mergeSummary.conflictsCreated,
+          }),
+          'warning'
+        );
+      } else {
+        notify(translate(lang, 'toast.remoteKeyUpdated'), 'success');
+      }
+    },
+    [notify, remoteKeyChange, setActiveSession, syncManager]
+  );
+
+  const dismissRemoteKeyChange = useCallback(() => setRemoteKeyChange(null), []);
+
   const listDriveDailyBackups = useCallback(async () => {
     return syncManager.listDailyBackups();
   }, [syncManager]);
@@ -1143,11 +1232,12 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!syncMeta.driveConnected) return 'idle';
     if (!isOnline) return syncMeta.pendingChanges ? 'queued' : 'offline';
     if (!driveAuthenticated) return 'needs_reauth';
+    if (remoteKeyChange) return 'error';
     if (syncMeta.pendingChanges) return 'queued';
     if (syncMeta.lastError) return 'error';
     if (syncMeta.lastSyncedAt) return 'synced';
     return 'idle';
-  }, [driveAuthenticated, isOnline, isSyncing, syncMeta, vaultData]);
+  }, [driveAuthenticated, isOnline, isSyncing, remoteKeyChange, syncMeta, vaultData]);
 
   const value: VaultContextValue = {
     lifecycle,
@@ -1161,6 +1251,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     isOnline,
     driveAuthenticated,
     vaultMismatch,
+    remoteKeyChange,
     toasts,
     clipboardCountdown,
     clipboardLabel,
@@ -1195,6 +1286,9 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     resolveVaultMismatchAdopt,
     resolveVaultMismatchMerge,
     dismissVaultMismatch,
+    resolveRemoteKeyChangeAdopt,
+    resolveRemoteKeyChangeMerge,
+    dismissRemoteKeyChange,
     listDriveDailyBackups,
     restoreDriveDailyBackup,
   };
