@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, X } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
 import type { VaultEntry } from '../types/vault';
 
@@ -9,20 +10,13 @@ interface ConflictResolverModalProps {
   onClose: () => void;
 }
 
-function formatDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return iso;
-  }
-}
-
 export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
   conflictCopy,
   primaryEntry,
   onClose,
 }) => {
   const { resolveConflict } = useVault();
+  const { t, formatDateTime } = useI18n();
 
   const handleResolve = async (resolution: 'keep-main' | 'use-copy' | 'keep-both') => {
     await resolveConflict(conflictCopy.id, resolution);
@@ -52,10 +46,10 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <AlertTriangle size={20} style={{ color: 'var(--warning)' }} />
             <h2 id="conflict-modal-title" className="modal-title">
-              Resolve Sync Conflict
+              {t('conflict.title')}
             </h2>
           </div>
-          <button type="button" className="icon-btn" aria-label="Close modal" onClick={onClose}>
+          <button type="button" className="icon-btn" aria-label={t('conflict.closeAria')} onClick={onClose}>
             <X size={18} />
           </button>
         </div>
@@ -63,18 +57,18 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
         <div className="callout callout-warning">
           <span>
             {conflictCopy.conflictReason === 'edit-vs-delete'
-              ? 'This item was edited on one device while deleted on another. Secrets preserved both versions so nothing was lost.'
-              : 'This item was edited offline on two devices before syncing. Compare both versions below and choose which to keep.'}
+              ? t('conflict.editVsDeleteInfo')
+              : t('conflict.concurrentEditInfo')}
           </span>
         </div>
 
         <div className="conflict-grid">
           <div className="conflict-col">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="badge badge-accent">Primary Version (Newer)</span>
+              <span className="badge badge-accent">{t('conflict.primaryVersion')}</span>
               {primaryEntry && (
                 <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                  {formatDate(primaryEntry.updatedAt)}
+                  {formatDateTime(primaryEntry.updatedAt)}
                 </span>
               )}
             </div>
@@ -82,28 +76,28 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
             {primaryEntry ? (
               <>
                 <div className={titleDiffers ? 'diff-highlight' : ''}>
-                  <div className="secret-field-label">Title</div>
+                  <div className="secret-field-label">{t('conflict.fieldTitle')}</div>
                   <div>{primaryEntry.title}</div>
                 </div>
 
                 {primaryEntry.type === 'login' && (
                   <>
                     <div className={loginDiffers?.username ? 'diff-highlight' : ''}>
-                      <div className="secret-field-label">Username</div>
+                      <div className="secret-field-label">{t('conflict.fieldUsername')}</div>
                       <div className="mono">{primaryEntry.username || '—'}</div>
                     </div>
                     <div className={loginDiffers?.password ? 'diff-highlight' : ''}>
-                      <div className="secret-field-label">Password</div>
+                      <div className="secret-field-label">{t('conflict.fieldPassword')}</div>
                       <div className="mono">{primaryEntry.password || '—'}</div>
                     </div>
                     <div className={loginDiffers?.urls ? 'diff-highlight' : ''}>
-                      <div className="secret-field-label">URLs</div>
+                      <div className="secret-field-label">{t('conflict.fieldUrls')}</div>
                       <div className="mono" style={{ fontSize: 12 }}>
                         {primaryEntry.urls.join(', ') || '—'}
                       </div>
                     </div>
                     <div className={loginDiffers?.notes ? 'diff-highlight' : ''}>
-                      <div className="secret-field-label">Notes</div>
+                      <div className="secret-field-label">{t('conflict.fieldNotes')}</div>
                       <div style={{ whiteSpace: 'pre-wrap' }}>{primaryEntry.notes || '—'}</div>
                     </div>
                   </>
@@ -111,50 +105,49 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
 
                 {primaryEntry.type === 'note' && (
                   <div className={noteDiffers ? 'diff-highlight' : ''}>
-                    <div className="secret-field-label">Content</div>
+                    <div className="secret-field-label">{t('conflict.fieldContent')}</div>
                     <div style={{ whiteSpace: 'pre-wrap' }}>{primaryEntry.content || '—'}</div>
                   </div>
                 )}
               </>
             ) : (
               <div style={{ color: 'var(--text-secondary)', fontSize: 13 }}>
-                Original item is no longer present. You can promote this conflict copy into a
-                regular item.
+                {t('conflict.originalMissing')}
               </div>
             )}
           </div>
 
           <div className="conflict-col">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="badge badge-warning">Conflict Copy</span>
+              <span className="badge badge-warning">{t('conflict.conflictCopy')}</span>
               <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                {formatDate(conflictCopy.updatedAt)}
+                {formatDateTime(conflictCopy.updatedAt)}
               </span>
             </div>
 
             <div className={titleDiffers ? 'diff-highlight' : ''}>
-              <div className="secret-field-label">Title</div>
+              <div className="secret-field-label">{t('conflict.fieldTitle')}</div>
               <div>{conflictCopy.title}</div>
             </div>
 
             {conflictCopy.type === 'login' && (
               <>
                 <div className={loginDiffers?.username ? 'diff-highlight' : ''}>
-                  <div className="secret-field-label">Username</div>
+                  <div className="secret-field-label">{t('conflict.fieldUsername')}</div>
                   <div className="mono">{conflictCopy.username || '—'}</div>
                 </div>
                 <div className={loginDiffers?.password ? 'diff-highlight' : ''}>
-                  <div className="secret-field-label">Password</div>
+                  <div className="secret-field-label">{t('conflict.fieldPassword')}</div>
                   <div className="mono">{conflictCopy.password || '—'}</div>
                 </div>
                 <div className={loginDiffers?.urls ? 'diff-highlight' : ''}>
-                  <div className="secret-field-label">URLs</div>
+                  <div className="secret-field-label">{t('conflict.fieldUrls')}</div>
                   <div className="mono" style={{ fontSize: 12 }}>
                     {conflictCopy.urls.join(', ') || '—'}
                   </div>
                 </div>
                 <div className={loginDiffers?.notes ? 'diff-highlight' : ''}>
-                  <div className="secret-field-label">Notes</div>
+                  <div className="secret-field-label">{t('conflict.fieldNotes')}</div>
                   <div style={{ whiteSpace: 'pre-wrap' }}>{conflictCopy.notes || '—'}</div>
                 </div>
               </>
@@ -162,7 +155,7 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
 
             {conflictCopy.type === 'note' && (
               <div className={noteDiffers ? 'diff-highlight' : ''}>
-                <div className="secret-field-label">Content</div>
+                <div className="secret-field-label">{t('conflict.fieldContent')}</div>
                 <div style={{ whiteSpace: 'pre-wrap' }}>{conflictCopy.content || '—'}</div>
               </div>
             )}
@@ -176,7 +169,7 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
             className="btn"
             onClick={() => void handleResolve('keep-both')}
           >
-            Keep Both as Separate Items
+            {t('conflict.keepBoth')}
           </button>
           <button
             type="button"
@@ -184,7 +177,7 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
             className="btn"
             onClick={() => void handleResolve('use-copy')}
           >
-            Replace Primary with Copy
+            {t('conflict.useCopy')}
           </button>
           <button
             type="button"
@@ -192,7 +185,7 @@ export const ConflictResolverModal: React.FC<ConflictResolverModalProps> = ({
             className="btn btn-primary"
             onClick={() => void handleResolve('keep-main')}
           >
-            Keep Primary & Discard Copy
+            {t('conflict.keepMain')}
           </button>
         </div>
       </div>

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { AlertTriangle, Cloud, Eye, EyeOff, FileUp, Shield } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
+import { LanguageSelector } from './LanguageSelector';
 import { StrengthMeter } from './StrengthMeter';
 
 type OnboardingMode = 'create' | 'drive' | 'import';
@@ -13,6 +15,7 @@ export const OnboardingView: React.FC = () => {
     effectiveClientId,
     isOnline,
   } = useVault();
+  const { t, translateError } = useI18n();
 
   const [mode, setMode] = useState<OnboardingMode>('create');
   const [password, setPassword] = useState('');
@@ -30,11 +33,11 @@ export const OnboardingView: React.FC = () => {
     e.preventDefault();
     setError(null);
     if (password.length < 10) {
-      setError('Use a master password of at least 10 characters.');
+      setError(t('onboarding.errorMinLength'));
       return;
     }
     if (password !== confirmPassword) {
-      setError('Master passwords do not match.');
+      setError(t('onboarding.errorMismatch'));
       return;
     }
 
@@ -42,7 +45,7 @@ export const OnboardingView: React.FC = () => {
     try {
       await createNewVault(password);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create vault.');
+      setError(translateError(err, 'onboarding.errorCreateFailed'));
     } finally {
       setBusy(false);
     }
@@ -52,11 +55,11 @@ export const OnboardingView: React.FC = () => {
     e.preventDefault();
     setError(null);
     if (!clientId.trim()) {
-      setError('Enter your Google OAuth Client ID.');
+      setError(t('onboarding.errorMissingClientId'));
       return;
     }
     if (!password) {
-      setError('Enter the master password for your Google Drive vault.');
+      setError(t('onboarding.errorMissingDrivePassword'));
       return;
     }
 
@@ -64,7 +67,7 @@ export const OnboardingView: React.FC = () => {
     try {
       await restoreFromDriveOnOnboarding(clientId.trim(), password);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to restore from Google Drive.');
+      setError(translateError(err, 'onboarding.errorDriveRestoreFailed'));
     } finally {
       setBusy(false);
     }
@@ -82,11 +85,11 @@ export const OnboardingView: React.FC = () => {
     e.preventDefault();
     setError(null);
     if (!importJson) {
-      setError('Choose a .vault.json backup file first.');
+      setError(t('onboarding.errorMissingBackupFile'));
       return;
     }
     if (!password) {
-      setError('Enter the master password used to encrypt this backup.');
+      setError(t('onboarding.errorMissingBackupPassword'));
       return;
     }
 
@@ -94,7 +97,7 @@ export const OnboardingView: React.FC = () => {
     try {
       await restoreFromEncryptedBackup(importJson, password);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not decrypt backup file.');
+      setError(translateError(err, 'onboarding.errorBackupRestoreFailed'));
     } finally {
       setBusy(false);
     }
@@ -103,21 +106,22 @@ export const OnboardingView: React.FC = () => {
   return (
     <main className="auth-screen">
       <section className="auth-card" aria-labelledby="onboarding-heading">
-        <div className="brand-header">
-          <div className="brand-mark" aria-hidden="true">
-            <Shield size={22} />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div className="brand-header" style={{ justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div className="brand-mark" aria-hidden="true">
+                <Shield size={22} />
+              </div>
+              <h1 id="onboarding-heading" className="brand-title">
+                {t('app.name')}
+              </h1>
+            </div>
+            <LanguageSelector compact id="onboarding-language-select" />
           </div>
-          <div>
-            <h1 id="onboarding-heading" className="brand-title">
-              Secrets
-            </h1>
-            <p className="brand-subtitle">
-              Zero-knowledge offline password vault with Google Drive sync
-            </p>
-          </div>
+          <p className="brand-subtitle">{t('onboarding.subtitle')}</p>
         </div>
 
-        <div className="tab-strip" role="tablist" aria-label="Vault setup options">
+        <div className="tab-strip" role="tablist" aria-label={t('onboarding.tabsAriaLabel')}>
           <button
             type="button"
             role="tab"
@@ -129,7 +133,7 @@ export const OnboardingView: React.FC = () => {
               setError(null);
             }}
           >
-            Create Vault
+            {t('onboarding.tabCreate')}
           </button>
           <button
             type="button"
@@ -142,7 +146,7 @@ export const OnboardingView: React.FC = () => {
               setError(null);
             }}
           >
-            Google Drive
+            {t('onboarding.tabDrive')}
           </button>
           <button
             type="button"
@@ -155,7 +159,7 @@ export const OnboardingView: React.FC = () => {
               setError(null);
             }}
           >
-            Import Backup
+            {t('onboarding.tabImport')}
           </button>
         </div>
 
@@ -170,15 +174,12 @@ export const OnboardingView: React.FC = () => {
           <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="callout callout-warning">
               <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>
-                Your master password is never stored or transmitted. If you lose it, your encrypted
-                vault cannot be recovered.
-              </span>
+              <span>{t('onboarding.zeroKnowledgeWarning')}</span>
             </div>
 
             <div className="field-group">
               <label className="field-label" htmlFor="onboarding-master-password">
-                Master Password
+                {t('onboarding.masterPassword')}
               </label>
               <div className="input-with-action">
                 <input
@@ -187,14 +188,18 @@ export const OnboardingView: React.FC = () => {
                   className="input mono"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimum 10 characters"
+                  placeholder={t('onboarding.masterPasswordPlaceholder')}
                   autoComplete="new-password"
                   required
                 />
                 <button
                   type="button"
                   className="input-trailing-btn"
-                  aria-label={showPassword ? 'Hide master password' : 'Show master password'}
+                  aria-label={
+                    showPassword
+                      ? t('onboarding.hideMasterPassword')
+                      : t('onboarding.showMasterPassword')
+                  }
                   onClick={() => setShowPassword((v) => !v)}
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -205,7 +210,7 @@ export const OnboardingView: React.FC = () => {
 
             <div className="field-group">
               <label className="field-label" htmlFor="onboarding-confirm-password">
-                Confirm Master Password
+                {t('onboarding.confirmMasterPassword')}
               </label>
               <input
                 id="onboarding-confirm-password"
@@ -213,7 +218,7 @@ export const OnboardingView: React.FC = () => {
                 className="input mono"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter master password"
+                placeholder={t('onboarding.confirmMasterPasswordPlaceholder')}
                 autoComplete="new-password"
                 required
               />
@@ -225,7 +230,7 @@ export const OnboardingView: React.FC = () => {
               className="btn btn-primary"
               disabled={busy}
             >
-              {busy ? 'Deriving Argon2id keys...' : 'Create Encrypted Vault'}
+              {busy ? t('onboarding.createBusy') : t('onboarding.createSubmit')}
             </button>
           </form>
         )}
@@ -235,21 +240,23 @@ export const OnboardingView: React.FC = () => {
             <div className="callout">
               <Cloud size={16} style={{ flexShrink: 0, marginTop: 2 }} />
               <span>
-                Connect to Google Drive to download and decrypt your existing{' '}
-                <code>vault.enc.json</code> from your hidden <code>appDataFolder</code>.
+                {t('onboarding.driveDescription', {
+                  file: 'vault.enc.json',
+                  folder: 'appDataFolder',
+                })}
               </span>
             </div>
 
             {!isOnline && (
               <div className="callout callout-warning">
                 <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-                <span>You are currently offline. Connect to the internet to restore from Drive.</span>
+                <span>{t('onboarding.driveOfflineWarning')}</span>
               </div>
             )}
 
             <div className="field-group">
               <label className="field-label" htmlFor="onboarding-drive-client-id">
-                Google OAuth Client ID
+                {t('onboarding.driveClientIdLabel')}
               </label>
               <input
                 id="onboarding-drive-client-id"
@@ -264,7 +271,7 @@ export const OnboardingView: React.FC = () => {
 
             <div className="field-group">
               <label className="field-label" htmlFor="onboarding-drive-password">
-                Vault Master Password
+                {t('onboarding.driveVaultPasswordLabel')}
               </label>
               <div className="input-with-action">
                 <input
@@ -273,14 +280,14 @@ export const OnboardingView: React.FC = () => {
                   className="input mono"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your existing master password"
+                  placeholder={t('onboarding.driveVaultPasswordPlaceholder')}
                   autoComplete="current-password"
                   required
                 />
                 <button
                   type="button"
                   className="input-trailing-btn"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? t('common.hidePassword') : t('common.showPassword')}
                   onClick={() => setShowPassword((v) => !v)}
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -294,7 +301,7 @@ export const OnboardingView: React.FC = () => {
               className="btn btn-primary"
               disabled={busy || !isOnline}
             >
-              {busy ? 'Connecting & decrypting...' : 'Connect Drive & Restore'}
+              {busy ? t('onboarding.driveBusy') : t('onboarding.driveSubmit')}
             </button>
           </form>
         )}
@@ -303,15 +310,12 @@ export const OnboardingView: React.FC = () => {
           <form onSubmit={handleBackupRestore} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="callout">
               <FileUp size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-              <span>
-                Restore your vault locally from an encrypted <code>.vault.json</code> backup file.
-                Works 100% offline.
-              </span>
+              <span>{t('onboarding.importDescription', { ext: '.vault.json' })}</span>
             </div>
 
             <div className="field-group">
               <label className="field-label" htmlFor="onboarding-backup-file">
-                Encrypted Backup File (.vault.json)
+                {t('onboarding.importFileLabel')}
               </label>
               <input
                 id="onboarding-backup-file"
@@ -322,14 +326,14 @@ export const OnboardingView: React.FC = () => {
               />
               {importFileName && (
                 <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  Selected: {importFileName}
+                  {t('onboarding.importSelectedFile', { name: importFileName })}
                 </span>
               )}
             </div>
 
             <div className="field-group">
               <label className="field-label" htmlFor="onboarding-backup-password">
-                Backup Master Password
+                {t('onboarding.importPasswordLabel')}
               </label>
               <div className="input-with-action">
                 <input
@@ -338,14 +342,14 @@ export const OnboardingView: React.FC = () => {
                   className="input mono"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password used to encrypt backup"
+                  placeholder={t('onboarding.importPasswordPlaceholder')}
                   autoComplete="current-password"
                   required
                 />
                 <button
                   type="button"
                   className="input-trailing-btn"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? t('common.hidePassword') : t('common.showPassword')}
                   onClick={() => setShowPassword((v) => !v)}
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -359,7 +363,7 @@ export const OnboardingView: React.FC = () => {
               className="btn btn-primary"
               disabled={busy}
             >
-              {busy ? 'Decrypting backup...' : 'Restore Encrypted Vault'}
+              {busy ? t('onboarding.importBusy') : t('onboarding.importSubmit')}
             </button>
           </form>
         )}

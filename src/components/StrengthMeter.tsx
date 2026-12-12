@@ -1,5 +1,7 @@
 import React from 'react';
-import { evaluatePasswordStrength } from '../generator/passwordGenerator';
+import { evaluateEntropyReport, evaluatePasswordStrength } from '../generator/passwordGenerator';
+import { formatCrackTimeLocalized, translateStrengthLabel } from '../i18n';
+import { useI18n } from '../i18n/I18nContext';
 
 interface StrengthMeterProps {
   password: string;
@@ -7,10 +9,19 @@ interface StrengthMeterProps {
 }
 
 export const StrengthMeter: React.FC<StrengthMeterProps> = ({ password, entropyOverride }) => {
-  const report = evaluatePasswordStrength(password);
+  const { t, language } = useI18n();
+  const report =
+    entropyOverride !== undefined
+      ? evaluateEntropyReport(entropyOverride)
+      : evaluatePasswordStrength(password);
   const entropyBits = entropyOverride ?? report.entropyBits;
 
   const activeBars = password.length === 0 && entropyOverride === undefined ? 0 : report.score + 1;
+  const label =
+    password || entropyOverride
+      ? translateStrengthLabel(report.score, language)
+      : t('strength.none');
+  const crackTime = formatCrackTimeLocalized(entropyBits, language);
 
   return (
     <div className="strength-meter" aria-live="polite">
@@ -24,10 +35,11 @@ export const StrengthMeter: React.FC<StrengthMeterProps> = ({ password, entropyO
       </div>
       <div className="strength-meta">
         <span>
-          Strength: <strong>{password || entropyOverride ? report.label : 'None'}</strong>
+          {t('strength.label')} <strong>{label}</strong>
         </span>
         <span>
-          {entropyBits} bits{entropyBits > 0 ? ` · ${report.crackTimeEstimate}` : ''}
+          {t('strength.bits', { bits: entropyBits })}
+          {entropyBits > 0 ? ` · ${crackTime}` : ''}
         </span>
       </div>
     </div>

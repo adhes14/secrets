@@ -17,6 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
 
 export type VaultFilter =
@@ -58,6 +59,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     renameFolder,
     deleteFolder,
   } = useVault();
+  const { t } = useI18n();
 
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
@@ -98,21 +100,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const syncBadgeLabel = (() => {
     switch (syncStatus) {
       case 'syncing':
-        return 'Syncing...';
+        return t('sidebar.syncStatus.syncing');
       case 'synced':
-        return 'Synced';
+        return t('sidebar.syncStatus.synced');
       case 'queued':
-        return 'Queued offline';
+        return t('sidebar.syncStatus.queued');
       case 'offline':
-        return 'Offline';
+        return t('sidebar.syncStatus.offline');
       case 'needs_reauth':
-        return 'Reconnect Drive';
+        return t('sidebar.syncStatus.needsReauth');
       case 'conflict':
-        return `${conflictCount} conflict(s)`;
+        return t('sidebar.syncStatus.conflict', { count: conflictCount });
       case 'error':
-        return 'Sync error';
+        return t('sidebar.syncStatus.error');
       default:
-        return 'Local only';
+        return t('sidebar.syncStatus.localOnly');
     }
   })();
 
@@ -130,29 +132,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {mobileOpen && (
         <div className="sidebar-backdrop" aria-hidden="true" onClick={onCloseMobile} />
       )}
-      <aside className={`sidebar ${mobileOpen ? 'mobile-open' : ''}`} aria-label="Vault navigation">
+      <aside className={`sidebar ${mobileOpen ? 'mobile-open' : ''}`} aria-label={t('sidebar.navAriaLabel')}>
         <div className="sidebar-header">
           <div className="sidebar-brand">
             <span className="sidebar-brand-icon" aria-hidden="true">
               <Shield size={16} />
             </span>
-            <span>Secrets</span>
+            <span>{t('app.name')}</span>
           </div>
           <button
             type="button"
             id="lock-vault-btn"
             className="btn btn-sm"
             onClick={lockVault}
-            title="Lock vault immediately"
+            title={t('sidebar.lockTitle')}
           >
             <Lock size={13} />
-            Lock
+            {t('sidebar.lock')}
           </button>
         </div>
 
         <div className="sidebar-scroll">
           <div>
-            <div className="nav-section-title">Vault</div>
+            <div className="nav-section-title">{t('sidebar.sectionVault')}</div>
             <div className="nav-list">
               <button
                 type="button"
@@ -162,7 +164,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 <span className="nav-item-left">
                   <KeyRound size={15} />
-                  <span className="nav-item-label">All Items</span>
+                  <span className="nav-item-label">{t('sidebar.allItems')}</span>
                 </span>
                 <span className="nav-count">{activeEntries.length}</span>
               </button>
@@ -175,7 +177,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 <span className="nav-item-left">
                   <Star size={15} />
-                  <span className="nav-item-label">Favorites</span>
+                  <span className="nav-item-label">{t('sidebar.favorites')}</span>
                 </span>
                 <span className="nav-count">{favoriteCount}</span>
               </button>
@@ -188,7 +190,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 <span className="nav-item-left">
                   <KeyRound size={15} />
-                  <span className="nav-item-label">Logins</span>
+                  <span className="nav-item-label">{t('sidebar.logins')}</span>
                 </span>
                 <span className="nav-count">{loginCount}</span>
               </button>
@@ -201,7 +203,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 <span className="nav-item-left">
                   <FileText size={15} />
-                  <span className="nav-item-label">Secure Notes</span>
+                  <span className="nav-item-label">{t('sidebar.notes')}</span>
                 </span>
                 <span className="nav-count">{noteCount}</span>
               </button>
@@ -215,7 +217,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 >
                   <span className="nav-item-left" style={{ color: 'var(--warning)' }}>
                     <AlertTriangle size={15} />
-                    <span className="nav-item-label">Conflicts</span>
+                    <span className="nav-item-label">{t('sidebar.conflicts')}</span>
                   </span>
                   <span className="badge badge-warning">{conflictCount}</span>
                 </button>
@@ -229,7 +231,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               >
                 <span className="nav-item-left">
                   <Trash2 size={15} />
-                  <span className="nav-item-label">Trash</span>
+                  <span className="nav-item-label">{t('sidebar.trash')}</span>
                 </span>
                 <span className="nav-count">{trashedCount}</span>
               </button>
@@ -238,13 +240,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           <div>
             <div className="nav-section-title">
-              <span>Folders</span>
+              <span>{t('sidebar.folders')}</span>
               <button
                 type="button"
                 id="new-folder-btn"
                 className="icon-btn"
                 style={{ width: 24, height: 24 }}
-                aria-label="Create folder"
+                aria-label={t('sidebar.createFolderAria')}
                 onClick={() => setCreatingFolder((v) => !v)}
               >
                 <FolderPlus size={14} />
@@ -263,16 +265,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   style={{ padding: '5px 8px', fontSize: 12.5 }}
                   value={newFolderName}
                   onChange={(e) => setNewFolderName(e.target.value)}
-                  placeholder="Folder name"
+                  placeholder={t('sidebar.folderNamePlaceholder')}
                   autoFocus
                 />
-                <button type="submit" className="icon-btn" aria-label="Save folder">
+                <button type="submit" className="icon-btn" aria-label={t('sidebar.saveFolderAria')}>
                   <Check size={14} />
                 </button>
                 <button
                   type="button"
                   className="icon-btn"
-                  aria-label="Cancel folder"
+                  aria-label={t('sidebar.cancelFolderAria')}
                   onClick={() => setCreatingFolder(false)}
                 >
                   <X size={14} />
@@ -283,7 +285,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="nav-list">
               {folders.length === 0 ? (
                 <div style={{ padding: '4px 10px', fontSize: 12, color: 'var(--text-muted)' }}>
-                  No folders yet
+                  {t('sidebar.noFolders')}
                 </div>
               ) : (
                 folders.map((folder) => {
@@ -311,7 +313,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         <button
                           type="button"
                           className="icon-btn"
-                          aria-label="Confirm rename"
+                          aria-label={t('sidebar.confirmRenameAria')}
                           onClick={() => void handleSaveFolderRename(folder.id)}
                         >
                           <Check size={14} />
@@ -338,7 +340,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           type="button"
                           className="icon-btn"
                           style={{ width: 24, height: 24 }}
-                          aria-label={`Rename ${folder.name}`}
+                          aria-label={t('sidebar.renameFolderAria', { name: folder.name })}
                           onClick={() => {
                             setEditingFolderId(folder.id);
                             setEditingFolderName(folder.name);
@@ -350,7 +352,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           type="button"
                           className="icon-btn"
                           style={{ width: 24, height: 24 }}
-                          aria-label={`Delete ${folder.name}`}
+                          aria-label={t('sidebar.deleteFolderAria', { name: folder.name })}
                           onClick={() => {
                             void deleteFolder(folder.id);
                             if (active) pickFilter({ kind: 'all' });
@@ -368,7 +370,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
           {allTags.length > 0 && (
             <div>
-              <div className="nav-section-title">Tags</div>
+              <div className="nav-section-title">{t('sidebar.tags')}</div>
               <div className="tag-cloud">
                 {allTags.map((tag) => {
                   const active =
@@ -398,8 +400,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 id="sidebar-sync-now-btn"
                 className="icon-btn"
                 style={{ width: 26, height: 26 }}
-                aria-label="Sync now"
-                title="Sync now"
+                aria-label={t('sidebar.syncNowAria')}
+                title={t('sidebar.syncNowTitle')}
                 disabled={syncStatus === 'syncing'}
                 onClick={() => void syncNow()}
               >
@@ -419,7 +421,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }}
             >
               <Sparkles size={13} />
-              Gen
+              {t('sidebar.navGenShort')}
             </button>
             <button
               type="button"
@@ -431,7 +433,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }}
             >
               <Cloud size={13} />
-              Sync
+              {t('sidebar.navSyncShort')}
             </button>
             <button
               type="button"
@@ -443,7 +445,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               }}
             >
               <Settings size={13} />
-              Prefs
+              {t('sidebar.navPrefsShort')}
             </button>
           </div>
         </div>

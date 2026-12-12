@@ -14,6 +14,7 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
+import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
 import type { VaultEntry } from '../types/vault';
 import { ConflictResolverModal } from './ConflictResolverModal';
@@ -34,6 +35,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
     restoreEntry,
     permanentlyDeleteEntry,
   } = useVault();
+  const { t, formatDateTime } = useI18n();
 
   const [showPassword, setShowPassword] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -68,7 +70,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
         <div className="mobile-only">
           <button type="button" className="btn btn-ghost btn-sm" onClick={onBackMobile}>
             <ArrowLeft size={15} />
-            Back to list
+            {t('detail.backToList')}
           </button>
         </div>
       )}
@@ -79,8 +81,8 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
             <AlertTriangle size={18} style={{ flexShrink: 0 }} />
             <span>
               {entry.conflictOf
-                ? 'This is a conflict copy created during offline sync.'
-                : 'An unresolved sync conflict copy exists for this item.'}
+                ? t('detail.conflictCopyBanner')
+                : t('detail.conflictMainBanner')}
             </span>
           </div>
           <button
@@ -89,7 +91,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
             className="btn btn-sm"
             onClick={() => setResolvingConflict(linkedConflictCopy)}
           >
-            Review Conflict
+            {t('detail.reviewConflict')}
           </button>
         </div>
       )}
@@ -104,11 +106,11 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
               <h1 className="detail-title">{entry.title}</h1>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
                 <span className="badge badge-neutral">
-                  {entry.type === 'login' ? 'Login' : 'Secure Note'}
+                  {entry.type === 'login' ? t('detail.badgeLogin') : t('detail.badgeNote')}
                 </span>
                 {folderName && <span className="badge badge-accent">{folderName}</span>}
-                {entry.deletedAt && <span className="badge badge-danger">In Trash</span>}
-                {entry.conflictOf && <span className="badge badge-warning">Conflict Copy</span>}
+                {entry.deletedAt && <span className="badge badge-danger">{t('detail.badgeInTrash')}</span>}
+                {entry.conflictOf && <span className="badge badge-warning">{t('detail.badgeConflictCopy')}</span>}
               </div>
             </div>
           </div>
@@ -120,15 +122,15 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
                   type="button"
                   id="toggle-favorite-btn"
                   className={`icon-btn ${entry.favorite ? 'active-star' : ''}`}
-                  title={entry.favorite ? 'Remove from favorites' : 'Mark as favorite'}
-                  aria-label={entry.favorite ? 'Remove from favorites' : 'Mark as favorite'}
+                  title={entry.favorite ? t('detail.favoriteRemove') : t('detail.favoriteAdd')}
+                  aria-label={entry.favorite ? t('detail.favoriteRemove') : t('detail.favoriteAdd')}
                   onClick={toggleFavorite}
                 >
                   <Star size={17} fill={entry.favorite ? 'currentColor' : 'none'} />
                 </button>
                 <button type="button" id="edit-entry-btn" className="btn btn-sm" onClick={onEdit}>
                   <Edit3 size={14} />
-                  Edit
+                  {t('common.edit')}
                 </button>
                 <button
                   type="button"
@@ -137,7 +139,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
                   onClick={() => void softDeleteEntry(entry.id)}
                 >
                   <Trash2 size={14} />
-                  Trash
+                  {t('detail.trash')}
                 </button>
               </>
             ) : (
@@ -149,7 +151,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
                   onClick={() => void restoreEntry(entry.id)}
                 >
                   <RotateCcw size={14} />
-                  Restore
+                  {t('common.restore')}
                 </button>
                 <button
                   type="button"
@@ -158,7 +160,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
                   onClick={() => void permanentlyDeleteEntry(entry.id)}
                 >
                   <Trash2 size={14} />
-                  Delete Forever
+                  {t('detail.deleteForever')}
                 </button>
               </>
             )}
@@ -169,7 +171,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
           <>
             <div className="secret-field">
               <div className="secret-field-top">
-                <span className="secret-field-label">Username / Email</span>
+                <span className="secret-field-label">{t('detail.usernameEmail')}</span>
               </div>
               <div className="secret-field-value">
                 <span className="mono">{entry.username || '—'}</span>
@@ -178,10 +180,10 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
                     type="button"
                     id="copy-username-btn"
                     className="btn btn-sm"
-                    onClick={() => void copySecret(entry.username, 'Username', false)}
+                    onClick={() => void copySecret(entry.username, t('detail.copyLabelUsername'), false)}
                   >
                     <Copy size={13} />
-                    Copy
+                    {t('common.copy')}
                   </button>
                 )}
               </div>
@@ -189,7 +191,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
 
             <div className="secret-field">
               <div className="secret-field-top">
-                <span className="secret-field-label">Password</span>
+                <span className="secret-field-label">{t('detail.password')}</span>
               </div>
               <div className="secret-field-value">
                 <span className="mono" id="detail-password-value">
@@ -205,7 +207,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
                       type="button"
                       id="toggle-password-visibility-btn"
                       className="icon-btn"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-label={showPassword ? t('common.hidePassword') : t('common.showPassword')}
                       onClick={() => setShowPassword((v) => !v)}
                     >
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -214,10 +216,10 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
                       type="button"
                       id="copy-password-btn"
                       className="btn btn-sm btn-primary"
-                      onClick={() => void copySecret(entry.password, 'Password', true)}
+                      onClick={() => void copySecret(entry.password, t('detail.copyLabelPassword'), true)}
                     >
                       <Copy size={13} />
-                      Copy
+                      {t('common.copy')}
                     </button>
                   </div>
                 )}
@@ -227,7 +229,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
 
             {entry.urls.length > 0 && (
               <div className="secret-field">
-                <span className="secret-field-label">Websites</span>
+                <span className="secret-field-label">{t('detail.websites')}</span>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {entry.urls.map((url, idx) => {
                     const safeHref = /^https?:\/\//i.test(url) ? url : `https://${url}`;
@@ -242,16 +244,16 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
                             target="_blank"
                             rel="noopener noreferrer"
                             className="icon-btn"
-                            title="Open URL"
-                            aria-label={`Open ${url}`}
+                            title={t('detail.openUrlTitle')}
+                            aria-label={t('detail.openUrlAria', { url })}
                           >
                             <ExternalLink size={15} />
                           </a>
                           <button
                             type="button"
                             className="icon-btn"
-                            aria-label={`Copy ${url}`}
-                            onClick={() => void copySecret(url, 'URL', false)}
+                            aria-label={t('detail.copyUrlAria', { url })}
+                            onClick={() => void copySecret(url, t('detail.copyLabelUrl'), false)}
                           >
                             <Copy size={15} />
                           </button>
@@ -265,7 +267,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
 
             {entry.notes && (
               <div className="secret-field">
-                <span className="secret-field-label">Notes</span>
+                <span className="secret-field-label">{t('detail.notes')}</span>
                 <pre className="note-pre">{entry.notes}</pre>
               </div>
             )}
@@ -279,7 +281,7 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
                   onClick={() => setShowHistory((v) => !v)}
                 >
                   <History size={14} />
-                  Password History ({entry.passwordHistory.length})
+                  {t('detail.passwordHistory', { count: entry.passwordHistory.length })}
                   {showHistory ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                 </button>
 
@@ -292,16 +294,18 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
                             {showPassword ? item.password : '••••••••••••'}
                           </div>
                           <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                            Changed {new Date(item.changedAt).toLocaleString()}
+                            {t('detail.changedAt', { date: formatDateTime(item.changedAt) })}
                           </div>
                         </div>
                         <button
                           type="button"
                           className="btn btn-sm"
-                          onClick={() => void copySecret(item.password, 'Previous password', true)}
+                          onClick={() =>
+                            void copySecret(item.password, t('detail.copyLabelPrevPassword'), true)
+                          }
                         >
                           <Copy size={12} />
-                          Copy
+                          {t('common.copy')}
                         </button>
                       </div>
                     ))}
@@ -315,16 +319,18 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
         {entry.type === 'note' && (
           <div className="secret-field">
             <div className="secret-field-top">
-              <span className="secret-field-label">Note Content</span>
+              <span className="secret-field-label">{t('detail.noteContent')}</span>
               {entry.content && (
                 <button
                   type="button"
                   id="copy-note-content-btn"
                   className="btn btn-sm"
-                  onClick={() => void copySecret(entry.content, 'Note content', true)}
+                  onClick={() =>
+                    void copySecret(entry.content, t('detail.copyLabelNoteContent'), true)
+                  }
                 >
                   <Copy size={13} />
-                  Copy
+                  {t('common.copy')}
                 </button>
               )}
             </div>
@@ -354,8 +360,8 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
             paddingTop: 12,
           }}
         >
-          <span>Updated: {new Date(entry.updatedAt).toLocaleString()}</span>
-          <span>Revision #{entry.revision}</span>
+          <span>{t('detail.updatedAt', { date: formatDateTime(entry.updatedAt) })}</span>
+          <span>{t('detail.revision', { revision: entry.revision })}</span>
         </div>
       </article>
 
