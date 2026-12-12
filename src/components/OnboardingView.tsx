@@ -1,5 +1,22 @@
 import React, { useRef, useState } from 'react';
-import { AlertTriangle, BookOpen, Cloud, Eye, EyeOff, FileUp, Shield, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  Cloud,
+  Eye,
+  EyeOff,
+  FileUp,
+  KeyRound,
+  Lock,
+  Shield,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import type { KdfSecurityProfile } from '../crypto/kdf';
+import { generatePassphrase, validateMasterPassword } from '../generator/passwordGenerator';
 import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
 import { GoogleDriveTutorial } from './GoogleDriveTutorial';
@@ -22,6 +39,8 @@ export const OnboardingView: React.FC = () => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [kdfProfile, setKdfProfile] = useState<KdfSecurityProfile>('standard');
+  const [showAdvancedKdf, setShowAdvancedKdf] = useState(false);
 
   const [clientId, setClientId] = useState(effectiveClientId);
   const [showDriveTutorial, setShowDriveTutorial] = useState(false);
@@ -32,11 +51,33 @@ export const OnboardingView: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const passwordValidation = password ? validateMasterPassword(password) : null;
+
+  const handleSuggestPassphrase = () => {
+    const suggested = generatePassphrase({
+      wordCount: 5,
+      separator: '-',
+      capitalize: true,
+      includeNumber: true,
+    });
+    setPassword(suggested);
+    setConfirmPassword(suggested);
+    setShowPassword(true);
+    setError(null);
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (password.length < 10) {
-      setError(t('onboarding.errorMinLength'));
+    const validation = validateMasterPassword(password);
+    if (!validation.valid) {
+      if (validation.error === 'TOO_SHORT') {
+        setError(t('onboarding.errorMinLength'));
+      } else if (validation.error === 'TRIVIAL_PATTERN') {
+        setError(t('onboarding.errorTrivialPattern'));
+      } else {
+        setError(t('onboarding.errorTooWeak'));
+      }
       return;
     }
     if (password !== confirmPassword) {
@@ -46,7 +87,7 @@ export const OnboardingView: React.FC = () => {
 
     setBusy(true);
     try {
-      await createNewVault(password);
+      await createNewVault(password, kdfProfile);
     } catch (err) {
       setError(translateError(err, 'onboarding.errorCreateFailed'));
     } finally {
@@ -108,7 +149,7 @@ export const OnboardingView: React.FC = () => {
 
   return (
     <main className="auth-screen">
-      <section className="auth-card" aria-labelledby="onboarding-heading">
+      <section className="auth-card auth-card-wide" aria-labelledby="onboarding-heading">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <div className="brand-header" style={{ justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -123,6 +164,36 @@ export const OnboardingView: React.FC = () => {
           </div>
           <p className="brand-subtitle">{t('onboarding.subtitle')}</p>
         </div>
+
+        <section className="security-intro" aria-labelledby="onboarding-about-title">
+          <h2 id="onboarding-about-title" className="security-intro-title">
+            <ShieldCheck size={16} aria-hidden="true" />
+            <span>{t('onboarding.aboutTitle')}</span>
+          </h2>
+          <ul className="security-intro-list">
+            <li className="security-intro-item">
+              <Lock size={14} className="security-intro-icon" aria-hidden="true" />
+              <div>
+                <strong>{t('onboarding.aboutItem1Title')}</strong>
+                <p>{t('onboarding.aboutItem1Body')}</p>
+              </div>
+            </li>
+            <li className="security-intro-item">
+              <KeyRound size={14} className="security-intro-icon" aria-hidden="true" />
+              <div>
+                <strong>{t('onboarding.aboutItem2Title')}</strong>
+                <p>{t('onboarding.aboutItem2Body')}</p>
+              </div>
+            </li>
+            <li className="security-intro-item">
+              <Shield size={14} className="security-intro-icon" aria-hidden="true" />
+              <div>
+                <strong>{t('onboarding.aboutItem3Title')}</strong>
+                <p>{t('onboarding.aboutItem3Body')}</p>
+              </div>
+            </li>
+          </ul>
+        </section>
 
         <div className="tab-strip" role="tablist" aria-label={t('onboarding.tabsAriaLabel')}>
           <button
@@ -181,9 +252,20 @@ export const OnboardingView: React.FC = () => {
             </div>
 
             <div className="field-group">
-              <label className="field-label" htmlFor="onboarding-master-password">
-                {t('onboarding.masterPassword')}
-              </label>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <label className="field-label" htmlFor="onboarding-master-password">
+                  {t('onboarding.masterPassword')}
+                </label>
+                <button
+                  type="button"
+                  id="onboarding-suggest-passphrase-btn"
+                  className="btn btn-ghost btn-sm"
+                  onClick={handleSuggestPassphrase}
+                >
+                  <Sparkles size={13} />
+                  {t('onboarding.suggestPassphraseBtn')}
+                </button>
+              </div>
               <div className="input-with-action">
                 <input
                   id="onboarding-master-password"
@@ -209,6 +291,9 @@ export const OnboardingView: React.FC = () => {
                 </button>
               </div>
               <StrengthMeter password={password} />
+              {passwordValidation?.warning === 'BELOW_RECOMMENDED' && (
+                <p className="field-hint-warning">{t('onboarding.weakRecommendedWarning')}</p>
+              )}
             </div>
 
             <div className="field-group">
@@ -225,6 +310,39 @@ export const OnboardingView: React.FC = () => {
                 autoComplete="new-password"
                 required
               />
+            </div>
+
+            <div>
+              <button
+                type="button"
+                id="onboarding-kdf-advanced-toggle"
+                className="btn btn-ghost btn-sm"
+                aria-expanded={showAdvancedKdf}
+                onClick={() => setShowAdvancedKdf((v) => !v)}
+              >
+                {showAdvancedKdf ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                {t('onboarding.kdfAdvancedToggle')}
+              </button>
+              {showAdvancedKdf && (
+                <div className="field-group" style={{ marginTop: 8 }}>
+                  <label className="field-label" htmlFor="onboarding-kdf-profile">
+                    {t('onboarding.kdfProfileLabel')}
+                  </label>
+                  <select
+                    id="onboarding-kdf-profile"
+                    className="select"
+                    value={kdfProfile}
+                    onChange={(e) => setKdfProfile(e.target.value as KdfSecurityProfile)}
+                  >
+                    <option value="standard">{t('security.kdfProfile.standard')}</option>
+                    <option value="high">{t('security.kdfProfile.high')}</option>
+                    <option value="maximum">{t('security.kdfProfile.maximum')}</option>
+                  </select>
+                  <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    {t('onboarding.kdfProfileHint')}
+                  </span>
+                </div>
+              )}
             </div>
 
             <button

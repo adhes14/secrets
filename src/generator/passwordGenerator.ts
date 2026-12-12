@@ -211,3 +211,74 @@ export function evaluateEntropyReport(entropyBits: number): PasswordStrengthRepo
 export function evaluatePasswordStrength(password: string): PasswordStrengthReport {
   return evaluateEntropyReport(estimatePasswordEntropyBits(password));
 }
+
+export const MASTER_PASSWORD_MIN_LENGTH = 12;
+export const MASTER_PASSWORD_MIN_ENTROPY_BITS = 56;
+export const MASTER_PASSWORD_RECOMMENDED_ENTROPY_BITS = 75;
+
+export type MasterPasswordValidationError = 'TOO_SHORT' | 'TOO_WEAK' | 'TRIVIAL_PATTERN';
+
+export interface MasterPasswordValidationResult {
+  valid: boolean;
+  error: MasterPasswordValidationError | null;
+  warning: 'BELOW_RECOMMENDED' | null;
+  report: PasswordStrengthReport;
+}
+
+function isTrivialPattern(password: string): boolean {
+  const uniqueChars = new Set(password).size;
+  if (uniqueChars <= 3) {
+    return true;
+  }
+  // Check simple ascending/descending character runs covering the entire password
+  let sequentialCount = 0;
+  for (let i = 1; i < password.length; i += 1) {
+    const diff = password.charCodeAt(i) - password.charCodeAt(i - 1);
+    if (diff === 1 || diff === -1 || diff === 0) {
+      sequentialCount += 1;
+    }
+  }
+  if (sequentialCount >= password.length - 2) {
+    return true;
+  }
+  return false;
+}
+
+export function validateMasterPassword(password: string): MasterPasswordValidationResult {
+  const report = evaluatePasswordStrength(password);
+
+  if (password.length < MASTER_PASSWORD_MIN_LENGTH) {
+    return {
+      valid: false,
+      error: 'TOO_SHORT',
+      warning: null,
+      report,
+    };
+  }
+
+  if (isTrivialPattern(password)) {
+    return {
+      valid: false,
+      error: 'TRIVIAL_PATTERN',
+      warning: null,
+      report,
+    };
+  }
+
+  if (report.entropyBits < MASTER_PASSWORD_MIN_ENTROPY_BITS) {
+    return {
+      valid: false,
+      error: 'TOO_WEAK',
+      warning: null,
+      report,
+    };
+  }
+
+  return {
+    valid: true,
+    error: null,
+    warning:
+      report.entropyBits < MASTER_PASSWORD_RECOMMENDED_ENTROPY_BITS ? 'BELOW_RECOMMENDED' : null,
+    report,
+  };
+}

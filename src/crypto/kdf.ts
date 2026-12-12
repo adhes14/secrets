@@ -2,13 +2,53 @@ import { argon2id } from 'hash-wasm';
 import type { KdfParams } from '../types/vault';
 import { base64ToBytes, bytesToBase64, randomBytes, toArrayBuffer, zeroBytes } from './encoding';
 
-export const DEFAULT_KDF_PARAMS: Omit<KdfParams, 'salt'> = {
-  algorithm: 'argon2id',
-  memoryKiB: 65536, // 64 MiB (OWASP recommended minimum for Argon2id)
-  iterations: 3,
-  parallelism: 1,
-  hashLength: 32,
+export type KdfSecurityProfile = 'standard' | 'high' | 'maximum';
+
+export const KDF_PROFILES: Record<KdfSecurityProfile, Omit<KdfParams, 'salt'>> = {
+  standard: {
+    algorithm: 'argon2id',
+    memoryKiB: 65536, // 64 MiB (OWASP recommended minimum for Argon2id)
+    iterations: 3,
+    parallelism: 1,
+    hashLength: 32,
+  },
+  high: {
+    algorithm: 'argon2id',
+    memoryKiB: 131072, // 128 MiB
+    iterations: 4,
+    parallelism: 1,
+    hashLength: 32,
+  },
+  maximum: {
+    algorithm: 'argon2id',
+    memoryKiB: 262144, // 256 MiB
+    iterations: 4,
+    parallelism: 1,
+    hashLength: 32,
+  },
 };
+
+export const DEFAULT_KDF_PARAMS: Omit<KdfParams, 'salt'> = KDF_PROFILES.standard;
+
+export function getKdfProfileParams(
+  profile: KdfSecurityProfile
+): Omit<KdfParams, 'salt' | 'algorithm'> {
+  const { memoryKiB, iterations, parallelism, hashLength } = KDF_PROFILES[profile];
+  return { memoryKiB, iterations, parallelism, hashLength };
+}
+
+export function detectKdfProfile(kdf: Pick<KdfParams, 'memoryKiB' | 'iterations'>): KdfSecurityProfile | 'custom' {
+  if (kdf.memoryKiB === KDF_PROFILES.standard.memoryKiB && kdf.iterations === KDF_PROFILES.standard.iterations) {
+    return 'standard';
+  }
+  if (kdf.memoryKiB === KDF_PROFILES.high.memoryKiB && kdf.iterations === KDF_PROFILES.high.iterations) {
+    return 'high';
+  }
+  if (kdf.memoryKiB === KDF_PROFILES.maximum.memoryKiB && kdf.iterations === KDF_PROFILES.maximum.iterations) {
+    return 'maximum';
+  }
+  return 'custom';
+}
 
 export function createKdfParams(overrides?: Partial<Omit<KdfParams, 'salt' | 'algorithm'>>): KdfParams {
   return {

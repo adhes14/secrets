@@ -169,6 +169,51 @@ describe('vaultCrypto', () => {
     expect(unlockedNew.data).toEqual(sample);
   });
 
+  it('supports optional DEK rotation during changeMasterPassword', async () => {
+    const sample = makeSampleVault();
+    const created = await createVaultEnvelope(
+      testFixture('dek-old'),
+      sample,
+      FAST_TEST_KDF
+    );
+
+    const rotated = await changeMasterPassword(
+      created.envelope,
+      testFixture('dek-old'),
+      testFixture('dek-new'),
+      FAST_TEST_KDF,
+      { rotateDek: true }
+    );
+
+    expect(rotated.envelope.vaultId).toBe(created.envelope.vaultId);
+    expect(rotated.envelope.keyWrap.wrappedDek).not.toBe(created.envelope.keyWrap.wrappedDek);
+
+    // The previous DEK session must no longer be able to decrypt the rotated payload
+    await expect(
+      decryptVaultDataWithSession(created.session, rotated.envelope)
+    ).rejects.toMatchObject({ code: 'CORRUPTED_VAULT' });
+
+    // The new password and new session decrypt cleanly
+    const unlockedNew = await unlockVaultEnvelope(rotated.envelope, testFixture('dek-new'));
+    expect(unlockedNew.data).toEqual(sample);
+    expect(await decryptVaultDataWithSession(rotated.session, rotated.envelope)).toEqual(sample);
+  });
+
+  it('detects standard, high, maximum, and custom Argon2id KDF profiles', async () => {
+    const { detectKdfProfile, getKdfProfileParams, KDF_PROFILES } = await import('./kdf');
+    expect(detectKdfProfile(KDF_PROFILES.standard)).toBe('standard');
+    expect(detectKdfProfile(KDF_PROFILES.high)).toBe('high');
+    expect(detectKdfProfile(KDF_PROFILES.maximum)).toBe('maximum');
+    expect(detectKdfProfile(FAST_TEST_KDF)).toBe('custom');
+
+    expect(getKdfProfileParams('high')).toEqual({
+      memoryKiB: 131072,
+      iterations: 4,
+      parallelism: 1,
+      hashLength: 32,
+    });
+  });
+
   it('supports default production OWASP Argon2id parameters end-to-end', async () => {
     const sample = makeSampleVault();
     const { envelope } = await createVaultEnvelope(testFixture('production-kdf'), sample);

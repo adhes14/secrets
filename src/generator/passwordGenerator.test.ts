@@ -130,4 +130,35 @@ describe('passwordGenerator', () => {
       })
     ).toBeGreaterThan(50);
   });
+
+  it('validates master passwords against minimum length, trivial patterns, and entropy', async () => {
+    const { validateMasterPassword } = await import('./passwordGenerator');
+
+    expect(validateMasterPassword('Short1!ab')).toMatchObject({
+      valid: false,
+      error: 'TOO_SHORT',
+    });
+
+    expect(validateMasterPassword('aaaaaaaaaaaa')).toMatchObject({
+      valid: false,
+      error: 'TRIVIAL_PATTERN',
+    });
+
+    expect(validateMasterPassword('123456789012')).toMatchObject({
+      valid: false,
+      error: 'TRIVIAL_PATTERN',
+    });
+
+    const strongPhrase = generatePassphrase({
+      wordCount: 5,
+      separator: '-',
+      capitalize: true,
+      includeNumber: true,
+    });
+    expect(validateMasterPassword(strongPhrase)).toMatchObject({
+      valid: true,
+      error: null,
+      warning: null,
+    });
+  });
 });

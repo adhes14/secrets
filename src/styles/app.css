@@ -295,6 +295,82 @@ a:hover {
   gap: 20px;
 }
 
+.auth-card-wide {
+  max-width: 540px;
+}
+
+.security-intro {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.security-intro-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.security-intro-title svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.security-intro-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.security-intro-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.security-intro-item strong {
+  display: block;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.security-intro-item p {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+}
+
+.security-intro-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.field-hint-warning {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--warning-text);
+}
+
+.unlock-how-it-works {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .brand-header {
   display: flex;
   align-items: center;
