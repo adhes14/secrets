@@ -151,8 +151,8 @@ export const OnboardingView: React.FC = () => {
     <main className="auth-screen">
       <section className="auth-card auth-card-wide" aria-labelledby="onboarding-heading">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div className="brand-header" style={{ justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div className="brand-header brand-header-onboarding">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flexShrink: 0 }}>
               <div className="brand-mark" aria-hidden="true">
                 <Shield size={22} />
               </div>

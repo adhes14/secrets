@@ -93,4 +93,16 @@ describe('OnboardingView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Crear bóveda cifrada' }));
     expect(createNewVaultMock).toHaveBeenCalledWith(pwInput.value, 'high');
   });
+
+  it('renders a responsive compact language selector inside the onboarding header', () => {
+    render(
+      <I18nProvider>
+        <OnboardingView />
+      </I18nProvider>
+    );
+
+    const select = screen.getByLabelText('Idioma de la aplicación');
+    expect(select).toHaveClass('select', 'language-select-compact');
+    expect(select.parentElement).toHaveClass('language-selector-compact');
+  });
 });

@@ -151,7 +151,7 @@ export const UnlockView: React.FC = () => {
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             {t('unlock.cryptoFooter')}
           </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
             <LanguageSelector compact id="unlock-language-select" />
             <button
               type="button"

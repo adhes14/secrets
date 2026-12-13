@@ -2,6 +2,7 @@ import React from 'react';
 import { Shield } from 'lucide-react';
 import { AppShell } from './components/AppShell';
 import { OnboardingView } from './components/OnboardingView';
+import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { ToastHost } from './components/ToastHost';
 import { UnlockView } from './components/UnlockView';
 import { I18nProvider, useI18n } from './i18n/I18nContext';
@@ -22,15 +23,18 @@ const SecretsRouter: React.FC = () => {
     );
   }
 
-  if (lifecycle === 'onboarding') {
-    return <OnboardingView />;
-  }
-
-  if (lifecycle === 'locked') {
-    return <UnlockView />;
-  }
-
-  return <AppShell />;
+  return (
+    <>
+      {lifecycle === 'onboarding' ? (
+        <OnboardingView />
+      ) : lifecycle === 'locked' ? (
+        <UnlockView />
+      ) : (
+        <AppShell />
+      )}
+      <PwaInstallPrompt hasBottomNav={lifecycle === 'unlocked'} />
+    </>
+  );
 };
 
 export const App: React.FC = () => {

@@ -600,6 +600,14 @@ export const en = {
   'error.needsReauth': 'Google Drive authorization is required to sync.',
   'error.syncRetryLimit':
     'Sync retried 3 times due to concurrent remote updates. Please try again.',
+
+  // PWA Install Prompt
+  'pwa.installTitle': 'Install Secrets',
+  'pwa.installDescription': 'Add this app to your home screen for faster offline access.',
+  'pwa.installIosInstructions': 'Tap Share and select "Add to Home Screen" to install.',
+  'pwa.installBtn': 'Install',
+  'pwa.dismissBtn': 'Not now',
+  'pwa.closeAria': 'Dismiss install suggestion',
 } as const;
 
 export type TranslationKey = keyof typeof en;
