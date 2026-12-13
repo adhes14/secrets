@@ -16,20 +16,11 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
 
   if (compact) {
     return (
-      <div
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 6,
-          color: 'var(--text-secondary)',
-          fontSize: 12,
-        }}
-      >
+      <div className="language-selector-compact">
         <Globe size={14} aria-hidden="true" />
         <select
           id={id}
-          className="select"
-          style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}
+          className="select language-select-compact"
           aria-label={t('language.ariaLabel')}
           value={preference}
           onChange={(e) => void setLanguage(e.target.value as LanguagePreference)}

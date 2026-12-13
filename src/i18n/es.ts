@@ -603,4 +603,12 @@ export const es: TranslationDict = {
   'error.needsReauth': 'Se requiere autorización de Google Drive para sincronizar.',
   'error.syncRetryLimit':
     'La sincronización se reintentó 3 veces por actualizaciones remotas simultáneas. Inténtalo de nuevo.',
+
+  // PWA Install Prompt
+  'pwa.installTitle': 'Instalar Secrets',
+  'pwa.installDescription': 'Añádela a tu pantalla de inicio para acceder rápido y sin conexión.',
+  'pwa.installIosInstructions': 'Toca Compartir y elige "Añadir a pantalla de inicio" para instalar.',
+  'pwa.installBtn': 'Instalar',
+  'pwa.dismissBtn': 'Ahora no',
+  'pwa.closeAria': 'Cerrar sugerencia de instalación',
 };
