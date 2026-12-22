@@ -194,8 +194,11 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const vaultDataRef = useRef<VaultData | null>(null);
   const appPrefsRef = useRef<AppPreferences>(appPrefs);
   const lastActivityRef = useRef<number>(Date.now());
+  const hiddenAtRef = useRef<number | null>(null);
   const debounceSyncTimerRef = useRef<number | null>(null);
   const clipboardTimerRef = useRef<number | null>(null);
+  const clipboardActiveRef = useRef<boolean>(false);
+  const pendingClipboardClearRef = useRef<boolean>(false);
 
   const driveClient = useMemo(() => new GoogleDriveClient(googleDriveAuth), []);
   const syncManager = useMemo(() => new SyncManager(defaultVaultStorage, driveClient), [driveClient]);
@@ -297,27 +300,56 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, []);
 
+  const tryWriteEmptyClipboard = useCallback(async (): Promise<boolean> => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText('');
+        pendingClipboardClearRef.current = false;
+        return true;
+      }
+      pendingClipboardClearRef.current = false;
+      return false;
+    } catch {
+      // Clipboard write may fail if tab lacks focus; retry on next focus/interaction.
+      pendingClipboardClearRef.current = true;
+      return false;
+    }
+  }, []);
+
   const clearClipboardNow = useCallback(async () => {
     if (clipboardTimerRef.current !== null) {
       window.clearInterval(clipboardTimerRef.current);
       clipboardTimerRef.current = null;
     }
+    clipboardActiveRef.current = false;
     setClipboardCountdown(0);
     setClipboardLabel(null);
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText('');
+    await tryWriteEmptyClipboard();
+  }, [tryWriteEmptyClipboard]);
+
+  // Retry pending clipboard clear when the document regains focus or interaction
+  useEffect(() => {
+    const retryIfPending = () => {
+      if (pendingClipboardClearRef.current && document.visibilityState === 'visible') {
+        void tryWriteEmptyClipboard();
       }
-    } catch {
-      // Clipboard write may fail if tab lacks focus; countdown still resets cleanly.
-    }
-  }, []);
+    };
+    window.addEventListener('focus', retryIfPending);
+    window.addEventListener('pointerdown', retryIfPending, { passive: true });
+    document.addEventListener('visibilitychange', retryIfPending);
+    return () => {
+      window.removeEventListener('focus', retryIfPending);
+      window.removeEventListener('pointerdown', retryIfPending);
+      document.removeEventListener('visibilitychange', retryIfPending);
+    };
+  }, [tryWriteEmptyClipboard]);
 
   const copySecret = useCallback(
     async (value: string, label: string, sensitive = true) => {
       const lang = resolvedLanguageRef.current;
       try {
         await navigator.clipboard.writeText(value);
+        pendingClipboardClearRef.current = false;
       } catch {
         notify(translate(lang, 'toast.clipboardWriteError'), 'error');
         return;
@@ -334,6 +366,7 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
 
       const seconds = Math.max(5, appPrefs.clipboardClearSeconds);
+      clipboardActiveRef.current = true;
       setClipboardLabel(label);
       setClipboardCountdown(seconds);
       notify(translate(lang, 'toast.copiedWithTimer', { label, seconds }), 'success');
@@ -356,20 +389,26 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       window.clearTimeout(debounceSyncTimerRef.current);
       debounceSyncTimerRef.current = null;
     }
+    if (clipboardActiveRef.current || clipboardTimerRef.current !== null) {
+      void clearClipboardNow();
+    }
+    hiddenAtRef.current = null;
     setActiveSession(null);
     vaultDataRef.current = null;
     setVaultData(null);
     setVaultMismatch(null);
     setRemoteKeyChange(null);
     setLifecycle('locked');
-  }, [setActiveSession]);
+  }, [clearClipboardNow, setActiveSession]);
 
-  // Inactivity auto-lock + visibilitychange lock check for mobile backgrounding
+  // Inactivity auto-lock + background lock check for mobile app switching
   useEffect(() => {
     if (lifecycle !== 'unlocked') return undefined;
 
     const autoLockMs = Math.max(1, appPrefs.autoLockMinutes) * 60_000;
+    const backgroundLockSeconds = appPrefs.lockOnBackgroundSeconds;
     lastActivityRef.current = Date.now();
+    hiddenAtRef.current = null;
 
     const bumpActivity = () => {
       lastActivityRef.current = Date.now();
@@ -382,23 +421,70 @@ export const VaultProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     };
 
+    const handleHidden = () => {
+      if (hiddenAtRef.current === null) {
+        hiddenAtRef.current = Date.now();
+      }
+      if (backgroundLockSeconds === 0) {
+        lockVault();
+        notify(translate(resolvedLanguageRef.current, 'toast.autoLockedBackground'), 'info');
+      }
+    };
+
+    const handleVisible = () => {
+      if (backgroundLockSeconds > 0 && hiddenAtRef.current !== null) {
+        const elapsedMs = Date.now() - hiddenAtRef.current;
+        hiddenAtRef.current = null;
+        if (elapsedMs >= backgroundLockSeconds * 1000) {
+          lockVault();
+          notify(translate(resolvedLanguageRef.current, 'toast.autoLockedBackground'), 'info');
+          return;
+        }
+      } else {
+        hiddenAtRef.current = null;
+      }
+      checkTimeout();
+    };
+
     const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        handleHidden();
+      } else {
+        handleVisible();
+      }
+    };
+
+    const onPageHide = () => {
+      handleHidden();
+    };
+
+    const onPageShow = () => {
       if (document.visibilityState === 'visible') {
-        checkTimeout();
+        handleVisible();
       }
     };
 
     const events = ['pointerdown', 'keydown', 'touchstart', 'scroll'] as const;
     events.forEach((evt) => window.addEventListener(evt, bumpActivity, { passive: true }));
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
     const interval = window.setInterval(checkTimeout, 10_000);
 
     return () => {
       events.forEach((evt) => window.removeEventListener(evt, bumpActivity));
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
       window.clearInterval(interval);
     };
-  }, [appPrefs.autoLockMinutes, lifecycle, lockVault, notify]);
+  }, [
+    appPrefs.autoLockMinutes,
+    appPrefs.lockOnBackgroundSeconds,
+    lifecycle,
+    lockVault,
+    notify,
+  ]);
 
   const effectiveClientId = useMemo(
     () => (appPrefs.googleClientId || ENV_GOOGLE_CLIENT_ID).trim(),

@@ -608,6 +608,32 @@ export const en = {
   'pwa.installBtn': 'Install',
   'pwa.dismissBtn': 'Not now',
   'pwa.closeAria': 'Dismiss install suggestion',
+
+  // Privacy Shield & Runtime Security Guards
+  'privacy.shieldTitle': 'Privacy screen active',
+  'privacy.shieldSubtitle': 'Content is hidden while the app is not in focus.',
+  'security.frameBlockedTitle': 'Blocked for your security',
+  'security.frameBlockedBody':
+    'Secrets cannot run embedded inside another webpage or frame to protect you from clickjacking.',
+  'security.frameBlockedAction': 'Open Secrets directly',
+  'security.insecureContextWarning':
+    'Insecure connection (HTTP) detected. Always use Secrets over HTTPS to protect your vault.',
+  'unlock.cooldownNotice':
+    'Too many failed attempts. Please wait {seconds}s before trying again.',
+  'unlock.cooldownButton': 'Wait {seconds}s...',
+  'detail.showNotes': 'Show notes',
+  'detail.hideNotes': 'Hide notes',
+  'detail.showNoteContent': 'Show note content',
+  'detail.hideNoteContent': 'Hide note content',
+  'settings.privacyScreenLabel': 'Privacy screen when leaving the app',
+  'settings.privacyScreenHint':
+    'Immediately hides secrets behind an opaque shield when switching apps or losing focus.',
+  'settings.backgroundLockLabel': 'Lock when moved to background',
+  'settings.backgroundLockImmediate': 'Immediately (0s)',
+  'settings.backgroundLockDisabled': 'Inactivity timeout only',
+  'settings.autoHideSecretsLabel': 'Auto-hide revealed secrets',
+  'settings.autoHideManual': 'Manual only',
+  'toast.autoLockedBackground': 'Vault locked after returning from background.',
 } as const;
 
 export type TranslationKey = keyof typeof en;

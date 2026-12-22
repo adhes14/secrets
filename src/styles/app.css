@@ -1692,3 +1692,81 @@ a:hover {
     max-width: 190px;
   }
 }
+
+/* Security Hardening: Privacy Shield, Insecure Context Banner, Masked Secrets & Print Block */
+.privacy-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: var(--bg-app);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.privacy-shield-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  max-width: 320px;
+}
+
+.privacy-shield-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.privacy-shield-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.privacy-shield-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.insecure-context-banner {
+  position: sticky;
+  top: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--warning-soft);
+  border-bottom: 1px solid hsla(38, 86%, 52%, 0.45);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.secret-masked {
+  user-select: none;
+  -webkit-user-select: none;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+@media print {
+  body {
+    display: none !important;
+  }
+}
+

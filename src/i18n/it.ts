@@ -611,4 +611,30 @@ export const it: TranslationDict = {
   'pwa.installBtn': 'Installa',
   'pwa.dismissBtn': 'Non ora',
   'pwa.closeAria': 'Chiudi suggerimento di installazione',
+
+  // Privacy Shield & Runtime Security Guards
+  'privacy.shieldTitle': 'Schermata privacy attiva',
+  'privacy.shieldSubtitle': "Il contenuto è nascosto mentre l'app non è in primo piano.",
+  'security.frameBlockedTitle': 'Bloccato per sicurezza',
+  'security.frameBlockedBody':
+    "Secrets non può essere eseguita all'interno di un'altra pagina web o frame per proteggerti dal clickjacking.",
+  'security.frameBlockedAction': 'Apri Secrets direttamente',
+  'security.insecureContextWarning':
+    'Connessione non sicura (HTTP) rilevata. Usa sempre Secrets tramite HTTPS per proteggere la cassaforte.',
+  'unlock.cooldownNotice':
+    'Troppi tentativi falliti. Attendi {seconds}s prima di riprovare.',
+  'unlock.cooldownButton': 'Attendi {seconds}s...',
+  'detail.showNotes': 'Mostra note',
+  'detail.hideNotes': 'Nascondi note',
+  'detail.showNoteContent': 'Mostra contenuto della nota',
+  'detail.hideNoteContent': 'Nascondi contenuto della nota',
+  'settings.privacyScreenLabel': "Schermata privacy quando esci dall'app",
+  'settings.privacyScreenHint':
+    "Nasconde subito i segreti dietro una schermata opaca quando cambi app o perdi il focus.",
+  'settings.backgroundLockLabel': 'Blocco in background',
+  'settings.backgroundLockImmediate': 'Immediato (0s)',
+  'settings.backgroundLockDisabled': 'Solo per inattività',
+  'settings.autoHideSecretsLabel': 'Nascondi automaticamente i segreti rivelati',
+  'settings.autoHideManual': 'Solo manuale',
+  'toast.autoLockedBackground': 'Cassaforte bloccata al rientro dal background.',
 };

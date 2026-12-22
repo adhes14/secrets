@@ -242,6 +242,65 @@ export const SettingsView: React.FC = () => {
           </div>
         </div>
 
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+          <div className="field-group">
+            <label className="field-label" htmlFor="background-lock-select">
+              {t('settings.backgroundLockLabel')}
+            </label>
+            <select
+              id="background-lock-select"
+              className="select"
+              value={appPrefs.lockOnBackgroundSeconds}
+              onChange={(e) =>
+                void updatePreferences({ lockOnBackgroundSeconds: Number(e.target.value) })
+              }
+            >
+              <option value={0}>{t('settings.backgroundLockImmediate')}</option>
+              <option value={15}>{t('settings.seconds', { count: 15 })}</option>
+              <option value={60}>{t('settings.minuteSingular')}</option>
+              <option value={-1}>{t('settings.backgroundLockDisabled')}</option>
+            </select>
+          </div>
+
+          <div className="field-group">
+            <label className="field-label" htmlFor="autohide-secrets-select">
+              {t('settings.autoHideSecretsLabel')}
+            </label>
+            <select
+              id="autohide-secrets-select"
+              className="select"
+              value={appPrefs.autoHideSecretsSeconds}
+              onChange={(e) =>
+                void updatePreferences({ autoHideSecretsSeconds: Number(e.target.value) })
+              }
+            >
+              <option value={15}>{t('settings.seconds', { count: 15 })}</option>
+              <option value={30}>{t('settings.seconds', { count: 30 })}</option>
+              <option value={60}>{t('settings.seconds', { count: 60 })}</option>
+              <option value={0}>{t('settings.autoHideManual')}</option>
+            </select>
+          </div>
+        </div>
+
+        <label className="checkbox-row" htmlFor="privacy-screen-toggle">
+          <input
+            id="privacy-screen-toggle"
+            type="checkbox"
+            checked={appPrefs.privacyScreenOnBlur}
+            onChange={(e) =>
+              void updatePreferences({ privacyScreenOnBlur: e.target.checked })
+            }
+          />
+          <span>
+            <strong style={{ display: 'block', fontWeight: 600 }}>
+              {t('settings.privacyScreenLabel')}
+            </strong>
+            <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              {t('settings.privacyScreenHint')}
+            </span>
+          </span>
+        </label>
+
         {currentKdf && (
           <div className="callout">
             <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: 2, color: 'var(--accent)' }} />
@@ -365,6 +424,10 @@ export const SettingsView: React.FC = () => {
                 className="input mono"
                 value={currentPw}
                 onChange={(e) => setCurrentPw(e.target.value)}
+                autoComplete="current-password"
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="none"
                 required
               />
             </div>
@@ -378,6 +441,10 @@ export const SettingsView: React.FC = () => {
                 className="input mono"
                 value={newPw}
                 onChange={(e) => setNewPw(e.target.value)}
+                autoComplete="new-password"
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="none"
                 required
               />
               <StrengthMeter password={newPw} />
@@ -395,6 +462,10 @@ export const SettingsView: React.FC = () => {
                 className="input mono"
                 value={confirmPw}
                 onChange={(e) => setConfirmPw(e.target.value)}
+                autoComplete="new-password"
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="none"
                 required
               />
             </div>
@@ -473,6 +544,10 @@ export const SettingsView: React.FC = () => {
                 className="input mono"
                 value={exportPw}
                 onChange={(e) => setExportPw(e.target.value)}
+                autoComplete="current-password"
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="none"
                 autoFocus
                 required
               />
@@ -534,6 +609,10 @@ export const SettingsView: React.FC = () => {
                     value={importPw}
                     onChange={(e) => setImportPw(e.target.value)}
                     placeholder={t('settings.importPasswordPlaceholder')}
+                    autoComplete="off"
+                    spellCheck={false}
+                    autoCorrect="off"
+                    autoCapitalize="none"
                     required
                   />
                 </div>

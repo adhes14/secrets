@@ -134,4 +134,31 @@ describe('GoogleDriveAuth', () => {
     expect(reopenedAuth.isAuthenticated()).toBe(false);
     expect(storage.data.has(DRIVE_TOKEN_STORAGE_KEY)).toBe(false);
   });
+
+  it('defaults to sessionStorage and purges any legacy token from localStorage', () => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+
+    const futureExpiry = Date.now() + 30 * 60_000;
+    window.localStorage.setItem(
+      DRIVE_TOKEN_STORAGE_KEY,
+      JSON.stringify({
+        accessToken: 'legacy-token',
+        expiresAtMs: futureExpiry,
+        clientId: 'client-a.apps.googleusercontent.com',
+      })
+    );
+    window.sessionStorage.setItem(
+      DRIVE_TOKEN_STORAGE_KEY,
+      JSON.stringify({
+        accessToken: 'session-token',
+        expiresAtMs: futureExpiry,
+        clientId: 'client-a.apps.googleusercontent.com',
+      })
+    );
+
+    const auth = new GoogleDriveAuth();
+    expect(window.localStorage.getItem(DRIVE_TOKEN_STORAGE_KEY)).toBeNull();
+    expect(auth.getAccessToken()).toBe('session-token');
+  });
 });

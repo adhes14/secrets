@@ -200,6 +200,10 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder={t('editor.usernamePlaceholder')}
+                autoComplete="off"
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="none"
               />
             </div>
 
@@ -226,6 +230,10 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={t('editor.passwordPlaceholder')}
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  autoCorrect="off"
+                  autoCapitalize="none"
                 />
                 <button
                   type="button"
@@ -273,6 +281,10 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
                         setUrls((prev) => prev.map((u, i) => (i === idx ? e.target.value : u)))
                       }
                       placeholder="https://example.com"
+                      autoComplete="off"
+                      spellCheck={false}
+                      autoCorrect="off"
+                      autoCapitalize="none"
                     />
                     {urls.length > 1 && (
                       <button
@@ -299,6 +311,10 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder={t('editor.notesPlaceholder')}
+                autoComplete="off"
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="none"
               />
             </div>
           </>
@@ -314,6 +330,10 @@ export const EntryEditor: React.FC<EntryEditorProps> = ({
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder={t('editor.noteContentPlaceholder')}
+              autoComplete="off"
+              spellCheck={false}
+              autoCorrect="off"
+              autoCapitalize="none"
             />
           </div>
         )}
