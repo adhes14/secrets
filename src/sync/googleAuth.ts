@@ -69,10 +69,21 @@ export type TokenStorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem
 
 let gsiScriptPromise: Promise<void> | null = null;
 
-function getDefaultTokenStorage(): TokenStorageLike | null {
+function purgeLegacyLocalStorageToken(): void {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      return window.localStorage;
+      window.localStorage.removeItem(DRIVE_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+function getDefaultTokenStorage(): TokenStorageLike | null {
+  purgeLegacyLocalStorageToken();
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      return window.sessionStorage;
     }
   } catch {
     // Ignore storage access errors (e.g. restricted contexts)

@@ -611,4 +611,30 @@ export const es: TranslationDict = {
   'pwa.installBtn': 'Instalar',
   'pwa.dismissBtn': 'Ahora no',
   'pwa.closeAria': 'Cerrar sugerencia de instalación',
+
+  // Privacy Shield & Runtime Security Guards
+  'privacy.shieldTitle': 'Pantalla de privacidad activa',
+  'privacy.shieldSubtitle': 'El contenido está oculto mientras la app no está en foco.',
+  'security.frameBlockedTitle': 'Bloqueado por seguridad',
+  'security.frameBlockedBody':
+    'Secrets no puede ejecutarse incrustada dentro de otra página web o iframe para protegerte contra clickjacking.',
+  'security.frameBlockedAction': 'Abrir Secrets directamente',
+  'security.insecureContextWarning':
+    'Conexión insegura (HTTP) detectada. Usa siempre Secrets sobre HTTPS para proteger tu bóveda.',
+  'unlock.cooldownNotice':
+    'Demasiados intentos fallidos. Espera {seconds}s antes de volver a intentarlo.',
+  'unlock.cooldownButton': 'Espera {seconds}s...',
+  'detail.showNotes': 'Mostrar notas',
+  'detail.hideNotes': 'Ocultar notas',
+  'detail.showNoteContent': 'Mostrar contenido de la nota',
+  'detail.hideNoteContent': 'Ocultar contenido de la nota',
+  'settings.privacyScreenLabel': 'Pantalla de privacidad al salir de la app',
+  'settings.privacyScreenHint':
+    'Oculta inmediatamente los secretos con una cortina opaca al cambiar de app o perder el foco.',
+  'settings.backgroundLockLabel': 'Bloqueo al pasar a segundo plano',
+  'settings.backgroundLockImmediate': 'Inmediato (0 s)',
+  'settings.backgroundLockDisabled': 'Solo por inactividad',
+  'settings.autoHideSecretsLabel': 'Ocultar secretos revelados automáticamente',
+  'settings.autoHideManual': 'Solo manual',
+  'toast.autoLockedBackground': 'Bóveda bloqueada tras volver de segundo plano.',
 };

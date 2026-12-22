@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ChevronDown,
@@ -15,6 +15,14 @@ import { useI18n } from '../i18n/I18nContext';
 import { useVault } from '../state/VaultContext';
 import { LanguageSelector } from './LanguageSelector';
 
+function getBackoffSeconds(failedAttempts: number): number {
+  if (failedAttempts < 3) return 0;
+  if (failedAttempts === 3) return 5;
+  if (failedAttempts === 4) return 15;
+  if (failedAttempts === 5) return 30;
+  return 60;
+}
+
 export const UnlockView: React.FC = () => {
   const { unlockVault, resetLocalVault, syncMeta, isOnline } = useVault();
   const { t, translateError } = useI18n();
@@ -24,14 +32,25 @@ export const UnlockView: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showHowItWorks, setShowHowItWorks] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
 
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetConfirmText, setResetConfirmText] = useState('');
 
   const confirmWord = t('unlock.resetConfirmWord');
 
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return undefined;
+    const timer = window.setInterval(() => {
+      setCooldownSeconds((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownSeconds]);
+
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (cooldownSeconds > 0 || busy) return;
     setError(null);
     if (!password) {
       setError(t('unlock.errorEmptyPassword'));
@@ -42,7 +61,15 @@ export const UnlockView: React.FC = () => {
     try {
       await unlockVault(password);
       setPassword('');
+      setFailedAttempts(0);
+      setCooldownSeconds(0);
     } catch (err) {
+      const nextFailures = failedAttempts + 1;
+      setFailedAttempts(nextFailures);
+      const waitSeconds = getBackoffSeconds(nextFailures);
+      if (waitSeconds > 0) {
+        setCooldownSeconds(waitSeconds);
+      }
       setError(translateError(err, 'unlock.errorUnlockFailed'));
     } finally {
       setBusy(false);
@@ -91,6 +118,13 @@ export const UnlockView: React.FC = () => {
           </div>
         )}
 
+        {cooldownSeconds > 0 && (
+          <div className="callout callout-warning" role="status" aria-live="polite">
+            <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+            <span>{t('unlock.cooldownNotice', { seconds: cooldownSeconds })}</span>
+          </div>
+        )}
+
         <form onSubmit={handleUnlock} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div className="field-group">
             <label className="field-label" htmlFor="unlock-master-password">
@@ -105,6 +139,9 @@ export const UnlockView: React.FC = () => {
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={t('unlock.masterPasswordPlaceholder')}
                 autoComplete="current-password"
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="none"
                 autoFocus
                 required
               />
@@ -123,8 +160,17 @@ export const UnlockView: React.FC = () => {
             </div>
           </div>
 
-          <button type="submit" id="unlock-vault-btn" className="btn btn-primary" disabled={busy}>
-            {busy ? t('unlock.busy') : t('unlock.submit')}
+          <button
+            type="submit"
+            id="unlock-vault-btn"
+            className="btn btn-primary"
+            disabled={busy || cooldownSeconds > 0}
+          >
+            {busy
+              ? t('unlock.busy')
+              : cooldownSeconds > 0
+                ? t('unlock.cooldownButton', { seconds: cooldownSeconds })
+                : t('unlock.submit')}
           </button>
         </form>
 

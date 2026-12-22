@@ -110,6 +110,9 @@ export interface AppPreferences {
   language: LanguagePreference;
   autoLockMinutes: number;
   clipboardClearSeconds: number;
+  privacyScreenOnBlur: boolean;
+  lockOnBackgroundSeconds: number;
+  autoHideSecretsSeconds: number;
   googleClientId: string;
   autoSyncOnUnlock: boolean;
   autoSyncMinIntervalMinutes: number;
@@ -134,6 +137,9 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   language: 'system',
   autoLockMinutes: 5,
   clipboardClearSeconds: 30,
+  privacyScreenOnBlur: true,
+  lockOnBackgroundSeconds: 60,
+  autoHideSecretsSeconds: 30,
   googleClientId: '',
   autoSyncOnUnlock: true,
   autoSyncMinIntervalMinutes: 60,

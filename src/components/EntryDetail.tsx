@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -15,6 +15,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
+import { sanitizeExternalUrl } from '../security/runtimeGuard';
 import { useVault } from '../state/VaultContext';
 import type { VaultEntry } from '../types/vault';
 import { ConflictResolverModal } from './ConflictResolverModal';
@@ -29,6 +30,7 @@ interface EntryDetailProps {
 export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackMobile }) => {
   const {
     vaultData,
+    appPrefs,
     copySecret,
     updateEntry,
     softDeleteEntry,
@@ -38,8 +40,51 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
   const { t, formatDateTime } = useI18n();
 
   const [showPassword, setShowPassword] = useState(false);
+  const [showLoginNotes, setShowLoginNotes] = useState(false);
+  const [showNoteContent, setShowNoteContent] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [resolvingConflict, setResolvingConflict] = useState<VaultEntry | null>(null);
+
+  const hideAllSecrets = useCallback(() => {
+    setShowPassword(false);
+    setShowLoginNotes(false);
+    setShowNoteContent(false);
+  }, []);
+
+  // Reset all secret visibility flags when switching between entries
+  useEffect(() => {
+    hideAllSecrets();
+    setShowHistory(false);
+  }, [entry.id, hideAllSecrets]);
+
+  const anySecretVisible = showPassword || showLoginNotes || showNoteContent;
+
+  // Auto-hide revealed secrets after configured timeout and immediately on blur/hidden
+  useEffect(() => {
+    if (!anySecretVisible) return undefined;
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hideAllSecrets();
+      }
+    };
+
+    window.addEventListener('blur', hideAllSecrets);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    let timer: number | null = null;
+    if (appPrefs.autoHideSecretsSeconds > 0) {
+      timer = window.setTimeout(hideAllSecrets, appPrefs.autoHideSecretsSeconds * 1000);
+    }
+
+    return () => {
+      window.removeEventListener('blur', hideAllSecrets);
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (timer !== null) {
+        window.clearTimeout(timer);
+      }
+    };
+  }, [anySecretVisible, appPrefs.autoHideSecretsSeconds, hideAllSecrets]);
 
   const folderName = useMemo(() => {
     if (!entry.folderId || !vaultData) return null;
@@ -194,7 +239,10 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
                 <span className="secret-field-label">{t('detail.password')}</span>
               </div>
               <div className="secret-field-value">
-                <span className="mono" id="detail-password-value">
+                <span
+                  className={`mono ${entry.password && !showPassword ? 'secret-masked' : ''}`}
+                  id="detail-password-value"
+                >
                   {entry.password
                     ? showPassword
                       ? entry.password
@@ -232,23 +280,25 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
                 <span className="secret-field-label">{t('detail.websites')}</span>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {entry.urls.map((url, idx) => {
-                    const safeHref = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+                    const safeHref = sanitizeExternalUrl(url);
                     return (
                       <div key={idx} className="secret-field-value">
                         <span className="mono" style={{ fontSize: 13 }}>
                           {url}
                         </span>
                         <div className="secret-field-actions">
-                          <a
-                            href={safeHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="icon-btn"
-                            title={t('detail.openUrlTitle')}
-                            aria-label={t('detail.openUrlAria', { url })}
-                          >
-                            <ExternalLink size={15} />
-                          </a>
+                          {safeHref && (
+                            <a
+                              href={safeHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="icon-btn"
+                              title={t('detail.openUrlTitle')}
+                              aria-label={t('detail.openUrlAria', { url })}
+                            >
+                              <ExternalLink size={15} />
+                            </a>
+                          )}
                           <button
                             type="button"
                             className="icon-btn"
@@ -267,8 +317,26 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
 
             {entry.notes && (
               <div className="secret-field">
-                <span className="secret-field-label">{t('detail.notes')}</span>
-                <pre className="note-pre">{entry.notes}</pre>
+                <div className="secret-field-top">
+                  <span className="secret-field-label">{t('detail.notes')}</span>
+                  <div className="secret-field-actions">
+                    <button
+                      type="button"
+                      id="toggle-login-notes-visibility-btn"
+                      className="icon-btn"
+                      aria-label={showLoginNotes ? t('detail.hideNotes') : t('detail.showNotes')}
+                      onClick={() => setShowLoginNotes((v) => !v)}
+                    >
+                      {showLoginNotes ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+                <pre
+                  id="detail-login-notes-value"
+                  className={`note-pre ${showLoginNotes ? '' : 'secret-masked'}`}
+                >
+                  {showLoginNotes ? entry.notes : '••••••••••••••••'}
+                </pre>
               </div>
             )}
 
@@ -290,7 +358,10 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
                     {entry.passwordHistory.map((item, idx) => (
                       <div key={idx} className="history-item">
                         <div>
-                          <div className="mono" style={{ fontSize: 13 }}>
+                          <div
+                            className={`mono ${showPassword ? '' : 'secret-masked'}`}
+                            style={{ fontSize: 13 }}
+                          >
                             {showPassword ? item.password : '••••••••••••'}
                           </div>
                           <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
@@ -321,20 +392,40 @@ export const EntryDetail: React.FC<EntryDetailProps> = ({ entry, onEdit, onBackM
             <div className="secret-field-top">
               <span className="secret-field-label">{t('detail.noteContent')}</span>
               {entry.content && (
-                <button
-                  type="button"
-                  id="copy-note-content-btn"
-                  className="btn btn-sm"
-                  onClick={() =>
-                    void copySecret(entry.content, t('detail.copyLabelNoteContent'), true)
-                  }
-                >
-                  <Copy size={13} />
-                  {t('common.copy')}
-                </button>
+                <div className="secret-field-actions">
+                  <button
+                    type="button"
+                    id="toggle-note-content-visibility-btn"
+                    className="icon-btn"
+                    aria-label={showNoteContent ? t('detail.hideNoteContent') : t('detail.showNoteContent')}
+                    onClick={() => setShowNoteContent((v) => !v)}
+                  >
+                    {showNoteContent ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                  <button
+                    type="button"
+                    id="copy-note-content-btn"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      void copySecret(entry.content, t('detail.copyLabelNoteContent'), true)
+                    }
+                  >
+                    <Copy size={13} />
+                    {t('common.copy')}
+                  </button>
+                </div>
               )}
             </div>
-            <pre className="note-pre">{entry.content || '—'}</pre>
+            <pre
+              id="detail-note-content-value"
+              className={`note-pre ${entry.content && !showNoteContent ? 'secret-masked' : ''}`}
+            >
+              {entry.content
+                ? showNoteContent
+                  ? entry.content
+                  : '••••••••••••••••'
+                : '—'}
+            </pre>
           </div>
         )}
 

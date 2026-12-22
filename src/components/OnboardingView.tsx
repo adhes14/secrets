@@ -275,6 +275,9 @@ export const OnboardingView: React.FC = () => {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={t('onboarding.masterPasswordPlaceholder')}
                   autoComplete="new-password"
+                  spellCheck={false}
+                  autoCorrect="off"
+                  autoCapitalize="none"
                   required
                 />
                 <button
@@ -308,6 +311,9 @@ export const OnboardingView: React.FC = () => {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder={t('onboarding.confirmMasterPasswordPlaceholder')}
                 autoComplete="new-password"
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="none"
                 required
               />
             </div>
@@ -415,6 +421,9 @@ export const OnboardingView: React.FC = () => {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={t('onboarding.driveVaultPasswordPlaceholder')}
                   autoComplete="current-password"
+                  spellCheck={false}
+                  autoCorrect="off"
+                  autoCapitalize="none"
                   required
                 />
                 <button
@@ -477,6 +486,9 @@ export const OnboardingView: React.FC = () => {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={t('onboarding.importPasswordPlaceholder')}
                   autoComplete="current-password"
+                  spellCheck={false}
+                  autoCorrect="off"
+                  autoCapitalize="none"
                   required
                 />
                 <button
